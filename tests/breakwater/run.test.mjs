@@ -76,3 +76,15 @@ test('revive works once, needs 150 banked coins, and restores the ride', () => {
   assert.equal(dead(149).revive(), false); const r = dead(400); assert.equal(r.revive(), true); assert.equal(r.state, 'riding'); assert.equal(r.craft.health, 60); assert.equal(r.spent, 150); BW.damage(r, 'player', 50, 1); assert.equal(r.craft.health, 60); go(r, 3.2); BW.damage(r, 'player', 999, 1); go(r, 2); assert.equal(r.revive(), false);
 });
 test('summary turns score into coins', () => { const r = calm(3); r.coins = 12; r.distance = 1234; r.bonus.sunk = 500; r.sunk = 2; r.tally(); assert.deepEqual(r.summary(), { distance: 1234, score: 1734, coins: 29, sunk: 2, overtakes: 0 }); });
+/* ---- weather ---- */
+test('runs start in late afternoon and a day lasts 6 minutes', () => { assert.ok(Math.abs(BW.atmosphere(0, 1).timeOfDay - .68) < 1e-9); assert.ok(Math.abs(BW.atmosphere(360, 1).timeOfDay - .68) < 1e-9); });
+test('weather never jumps from clear to storm, and every kind turns up', () => {
+  const seen = new Set(); for (let seed = 1; seed < 20; seed++) { let last = BW.atmosphere(0, seed).weather; assert.equal(last, 'clear'); for (let t = 1; t < 1200; t++) { const w = BW.atmosphere(t, seed).weather; seen.add(w); if (w !== last) assert.ok(!(last === 'clear' && w === 'storm') && !(last === 'storm' && w === 'clear'), `${last} -> ${w}`); last = w; } }
+  assert.deepEqual([...seen].sort(), ['clear', 'fog', 'overcast', 'rain', 'storm']);
+});
+test('weather changes smoothly', () => { for (let seed = 1; seed < 8; seed++) { let p = BW.atmosphere(0, seed); for (let t = .1; t < 900; t += .1) { const a = BW.atmosphere(t, seed); for (const k of ['cloud', 'dark', 'rain']) assert.ok(Math.abs(a[k] - p[k]) < .02, k); p = a; } } });
+test('hazards stay visible for at least 3 s of travel in any weather', () => { let min = 1e9; for (let seed = 1; seed < 20; seed++) for (let t = 0; t < 1200; t++) min = Math.min(min, BW.atmosphere(t, seed).visibility); assert.ok(min >= 3 * 47 && min >= 90, `${min} m`); });
+test('storms flash, and reduced flash caps it at 0.25', () => { let a = 0, b = 0; for (let seed = 1; seed < 12; seed++) for (let t = 0; t < 900; t += .05) { a = Math.max(a, BW.atmosphere(t, seed).flash); b = Math.max(b, BW.atmosphere(t, seed, true).flash); } assert.ok(a > .8); assert.ok(b <= .25 && b > 0); });
+test('wind in a run never changes faster than 0.3 m/s per second', () => { const r = calm(2); let p = r.wind; go(r, 200, {}, r => { assert.ok(Math.abs(r.wind - p) <= .3 / 60 + 1e-9); p = r.wind; }); });
+test('storm wind adds up to 4 m/s', () => { let m = 0; for (let t = 0; t < 1500; t++) m = Math.max(m, BW.atmosphere(t, 4).wind); for (let s = 5; s < 12; s++) for (let t = 0; t < 1500; t++) m = Math.max(m, BW.atmosphere(t, s).wind); assert.equal(m, 4); });
+test('a wreck ends power-ups', () => { const r = give('magnet'); BW.damage(r, 'player', 999, 1); assert.equal(r.effects.length, 0); });

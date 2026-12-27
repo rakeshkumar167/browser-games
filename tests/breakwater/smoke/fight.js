@@ -19,7 +19,10 @@ export default async ({ page, assert }) => {
   await page.sleep(350); await page.shot('powerups');
   const seen = await page.eval(() => seen); console.log(JSON.stringify(seen));
   for (const k of ['shot', 'burst', 'kick', 'drop-mine', 'launch-rocket', 'explode', 'sunk']) assert.ok(seen[k], `no ${k} happened`);
-  /*AUDIO*/
+  assert.equal(await page.eval(() => __bw.audio.ctx?.state), 'running', 'sound starts after a key press');
+  await page.eval(() => { __bw.game.run.collect({ type: 'rapid' }); window.most = 0; window.vt = setInterval(() => { most = Math.max(most, __bw.audio.voices.size); }, 10); }); await page.key('down', 'Space', ' '); await page.sleep(2500); await page.key('up', 'Space', ' ');
+  const most = await page.eval(() => { clearInterval(vt); return most; }); console.log('voices', most); assert.ok(most > 0 && most <= 24, `${most} voices`);
+  const mute = () => page.eval(() => localStorage.getItem('arcade-mute')); await tap('KeyM', 'm'); assert.equal(await mute(), '1'); assert.equal(await page.eval(() => __bw.audio.muted), true); await tap('KeyM', 'm'); assert.equal(await mute(), '0');
   await page.eval(() => { clearInterval(pin); __bw.BW.damage(__bw.game.run, 'player', 9999, 'impact'); });
   await page.sleep(900); await page.shot('wreck');
   await page.until(() => __bw.game.mode === 'results', 'the results screen'); await page.sleep(300); await page.shot('results');

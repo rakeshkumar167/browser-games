@@ -586,7 +586,7 @@ BW.Run = class Run {
     if (this.state === 'over') return;
     this.t += dt; this.swell.update(this.t); this.route.ensure(this.s); this.field.recentre(this.s); this.findRamps();
     this.level = BW.difficulty(Math.max(this.distance, this.debugDistance));
-    this.craft.stats.topSpeed = this.baseTop * (1 + .25 * this.level.k); this.setWind(this.level.wind, dt);
+    this.craft.stats.topSpeed = this.baseTop * (1 + .25 * this.level.k); this.setWind(this.level.wind + BW.atmosphere(this.t, this.seed).wind, dt);
     if (this.state === 'wrecked') { input = { throttle: 0, brake: 0, steer: .6, lean: 0 }; if ((this.wreckT += dt) >= 1.2) { this.state = 'over'; this.events.push({ type: 'over' }); return; } }
     this.ride(input, dt); if (this.state === 'riding') { this.pickups(dt); this.shoot(input, dt); this.judge(); } this.stepRivals(dt); this.collide(dt); this.stepShots(dt);
     if (this.craft.health <= 0) BW.damage(this, 'player', 1, 'impact');
@@ -844,7 +844,7 @@ BW.damage = (run, target, amount, source) => {
     if (source !== 'route' && source !== 'impact' && (run.guard > 0 || run.absorb?.(amount))) { run.events.push({ type: 'blocked' }); return; }
     c.health = Math.max(0, c.health - amount / c.stats.armour);
     if (source !== 'route') run.events.push({ type: 'hurt', amount });
-    if (c.health <= 0) { run.state = 'wrecked'; run.wreckT = 0; c.vel.y += 5; run.events.push({ type: 'wreck', pos: { ...c.pos } }); }
+    if (c.health <= 0) { run.state = 'wrecked'; run.wreckT = 0; run.effects = []; run.guard = 0; c.vel.y += 5; run.events.push({ type: 'wreck', pos: { ...c.pos } }); }
     return;
   }
   const c = target.craft; if (target.dead) return;
@@ -853,6 +853,26 @@ BW.damage = (run, target, amount, source) => {
     target.dead = 1e-6; target.attack = null; if (source === 'player') { run.sunk++; run.award('sunk', target.kind === 'gunboat' ? 1000 : 250, target.kind === 'gunboat' ? 'Gunboat sunk' : 'Rival sunk'); }
     run.events.push({ type: 'sunk', id: target.id, kind: target.kind, by: source, pos: { ...c.pos } });
   } else run.events.push({ type: 'hit', id: target.id, by: source, pos: { ...c.pos } });
+};
+
+/* ---------- Weather and time of day: a pure function of run time and seed ---------- */
+const WEATHER = {   // haze is the density used by the sky model
+  clear:    { cloud: .32, dark: 0,   haze: .00022, rain: 0,  wind: 0, next: ['overcast', 'overcast', 'fog'] },
+  overcast: { cloud: .8,  dark: .4,  haze: .0004,  rain: 0,  wind: 1, next: ['rain', 'rain', 'clear', 'fog'] },
+  fog:      { cloud: .6,  dark: .28, haze: .0068,  rain: 0,  wind: 0, next: ['clear', 'overcast'] },
+  rain:     { cloud: .92, dark: .58, haze: .0011,  rain: .7, wind: 2, next: ['storm', 'storm', 'overcast'] },
+  storm:    { cloud: 1,   dark: .8,  haze: .0015,  rain: 1,  wind: 4, next: ['rain', 'overcast'] }
+};
+const forecasts = new Map(), CHANGE = 15;
+BW.DAY = 360;
+BW.atmosphere = (t, seed, softFlash = false) => {
+  let f = forecasts.get(seed); if (!f) { if (forecasts.size > 40) forecasts.clear(); forecasts.set(seed, f = { r: BW.rng(seed ^ 0x51ed270b), list: [{ from: 0, type: 'clear' }], end: 0 }); f.end = 60 + f.r() * 40; }
+  while (f.end <= t + CHANGE) { const n = WEATHER[f.list[f.list.length - 1].type].next; f.list.push({ from: f.end, type: n[f.r() * n.length | 0] }); f.end += 60 + f.r() * 40; }
+  let i = f.list.length - 1; while (f.list[i].from > t) i--;
+  const b = WEATHER[f.list[i].type], a = i ? WEATHER[f.list[i - 1].type] : b, k = smooth(0, CHANGE, t - f.list[i].from), mix = q => lerp(a[q], b[q], k), haze = Math.exp(lerp(Math.log(a.haze), Math.log(b.haze), k));
+  let flash = 0, strike = 0; const storm = (b === WEATHER.storm ? k : a === WEATHER.storm ? 1 - k : 0);
+  if (storm > .6) { const slot = Math.floor(t / 5), r = BW.rng(slot * 7919 + seed), on = r() < .75, d = t - slot * 5 - r() * 3.5; if (on && d >= 0 && d < .9) { flash = Math.exp(-d * 7) * (.75 + .25 * Math.cos(d * 60)) * storm; strike = slot + 1; } }
+  return { timeOfDay: (.68 + t / BW.DAY) % 1, weather: f.list[i].type, blend: k, wind: mix('wind'), fog: haze, cloud: mix('cloud'), dark: mix('dark'), rain: mix('rain'), flash: softFlash ? Math.min(.25, flash) : flash, strike, visibility: 1.42 / haze };
 };
 /*CORE-END*/
 })();
@@ -944,7 +964,7 @@ const sky = {
   fog: .00022, night: 0, cloud: .35, dark: 0, flash: 0, time: 0
 };
 const PALETTE = [   // sun height, zenith, horizon, sunlight
-  [-.25, [.006, .011, .034], [.022, .038, .08], [0, 0, 0]],
+  [-.25, [.014, .026, .07], [.05, .085, .165], [0, 0, 0]],
   [-.06, [.04, .06, .19], [.42, .17, .17], [0, 0, 0]],
   [.03, [.09, .13, .33], [1.0, .42, .2], [5.2, 1.7, .55]],
   [.16, [.12, .23, .5], [.96, .55, .32], [8, 4.3, 2]],
@@ -1505,7 +1525,7 @@ const buoyGeo = (() => {
   return mergeGeometries([tint(toCreasedNormals(body, .5), '#ffffff'), tint(at(new THREE.CylinderGeometry(.375, .4, .28, 18, 1, true), 0, .62, 0), '#d9dedf'), tint(at(new THREE.CylinderGeometry(.03, .03, .4, 6), 0, 1.75, 0), '#2a3338')]);
 })();
 const MAXB = 230, buoyMat = hazy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45 }));
-const buoys = new THREE.InstancedMesh(buoyGeo, buoyMat, MAXB), lampMat = new THREE.MeshBasicMaterial({ toneMapped: false }), lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 10, 8), lampMat, MAXB);
+const buoys = new THREE.InstancedMesh(buoyGeo, buoyMat, MAXB), lampMat = hazy(new THREE.MeshBasicMaterial({ toneMapped: false })), lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 10, 8), lampMat, MAXB);
 buoys.frustumCulled = lamps.frustumCulled = false; scene.add(buoys, lamps);
 const SIDE = { L: new THREE.Color('#f0281c'), R: new THREE.Color('#0fae55'), Y: new THREE.Color('#ffc21a') }, _m = new THREE.Matrix4(), _n = V3(0, 0, 0), _p = V3(0, 0, 0), _s = V3(1, 1, 1);
 /** Water normal near a point, softened for floating objects. */
@@ -1526,7 +1546,7 @@ function drawBuoys(run, lampPower) {
 const _col = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
 /*FX*/
 /* ---------- Scenery: built per route chunk, disposed behind ---------- */
-const landMat = hazy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }), 1.1), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+const landMat = hazy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }), 1.1), glowMat = hazy(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
 const facade = (() => {
   const c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = c.height = e.width = e.height = 256; const a = c.getContext('2d'), b = e.getContext('2d'), r = BW.rng(3);
   a.fillStyle = '#e4e2dd'; a.fillRect(0, 0, 256, 256); b.fillStyle = '#000'; b.fillRect(0, 0, 256, 256);
@@ -1781,13 +1801,36 @@ const game = {
 };
 $('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bRevive').onclick = () => game.revive(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.title();
 
+const weather = {
+  bolt: null, last: 0,
+  init() {
+    const n = 1400, v = new Float32Array(n * 6), r = BW.rng(9); for (let i = 0; i < n; i++) { const p = [r() * 44, r() * 26, r() * 44]; v.set([...p, ...p], i * 6); } const e = new Float32Array(n * 2); for (let i = 0; i < n; i++) e[i * 2 + 1] = 1;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('aE', new THREE.BufferAttribute(e, 1));
+    this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...skyU, uRain: { value: 0 }, uVel: { value: V3(0, 0, 0) }, uOff: { value: V3(0, 0, 0) } },
+      vertexShader: 'attribute float aE;uniform vec3 uVel,uOff;varying float vA;void main(){vec3 b=vec3(44.,26.,44.);vec3 p=mod(position+uOff-cameraPosition,b)-b*vec3(.5,.4,.5)+cameraPosition;p-=uVel*aE*.022;vA=aE;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+      fragmentShader: `varying float vA;uniform float uRain;${SKY_GLSL}void main(){gl_FragColor=vec4(uHorizon*1.1+uZenith*.6+uFlash*.6,uRain*.34*(1.-vA*.7));${TONE}}` }));
+    this.rain.frustumCulled = false; this.rain.renderOrder = 6; scene.add(this.rain); this.off = V3(0, 0, 0);
+    this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3.2, 4), side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.bolt.frustumCulled = false; this.bolt.visible = false; scene.add(this.bolt);
+  },
+  strike(id) {
+    const r = BW.rng(id * 31), v = [], branch = (x, y, w, stop, amp) => { while (y > stop) { const nx = x + (r() - .5) * amp, ny = y - 14 - r() * 18; v.push(x - w, y, 0, x + w, y, 0, nx - w, ny, 0, x + w, y, 0, nx + w, ny, 0, nx - w, ny, 0); if (w > 1 && r() < .22) branch(nx, ny, w * .45, ny - 90, amp * 1.9); x = nx; y = ny; } }; branch(0, 330, 1.5, -5, 34);
+    this.bolt.geometry.dispose(); this.bolt.geometry = new THREE.BufferGeometry(); this.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    const a = cam.yaw + (r() - .5) * 1.1, d = 520 + r() * 500; this.bolt.position.set(camera.position.x + Math.sin(a) * d, camera.position.y - 5, camera.position.z - Math.cos(a) * d); this.bolt.rotation.y = -a; /*THUNDER*/
+  },
+  update(a, t) {
+    if (!this.rain) this.init(); const w = 6 + (a.wind || 0) * 1.5, u = this.rain.material.uniforms, dt = clamp(t - (this.t ?? t), 0, .1); this.t = t; u.uRain.value = a.rain || 0; this.rain.visible = a.rain > .01;
+    const c = game.run.craft.vel; u.uVel.value.set(Math.sin(BW.WIND_DIR) * w - c.x * .5, -21, -Math.cos(BW.WIND_DIR) * w - c.z * .5); this.off.addScaledVector(_a.set(Math.sin(BW.WIND_DIR) * w, -21, -Math.cos(BW.WIND_DIR) * w), dt); for (const [k, m] of [['x', 44], ['y', 26], ['z', 44]]) this.off[k] %= m; u.uOff.value.copy(this.off);
+    if (a.strike && a.strike !== this.last) { this.last = a.strike; this.strike(a.strike); } this.bolt.visible = a.flash > .12 && !!this.last; this.bolt.material.opacity = clamp(a.flash * 1.3, 0, 1);
+  }
+};
 let envRT = null, envAt = -9; const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
 function light(t) {
-  const a = game.demo || { timeOfDay: (.68 + t / 360) % 1 };      // replaced by the weather system
+  const a = game.demo || BW.atmosphere(t, game.run.seed, settings.flash);
   setSky(a, 0);
   skyU.uCloud.value = sky.cloud; skyU.uDark.value = sky.dark; skyU.uFog.value = sky.fog; skyU.uNight.value = sky.night; skyU.uFlash.value = sky.flash; skyU.uTime.value = t;
   const m = Math.max(sky.sunColor.x, .001); sunLight.color.setRGB(1, sky.sunColor.y / m, sky.sunColor.z / m); sunLight.intensity = m * .55;
   skyLight.color.setRGB(sky.zenith.x * .6 + sky.horizon.x * .4, sky.zenith.y * .6 + sky.horizon.y * .4, sky.zenith.z * .6 + sky.horizon.z * .4); skyLight.groundColor.setRGB(sky.zenith.x * .3, sky.zenith.y * .5 + .01, sky.zenith.z * .5 + .01); skyLight.intensity = 1.6 + sky.flash * 6;
+  weather.update(a, t);
   const key = Math.floor(t / 10) + a.timeOfDay * 40 | 0;
   if (key !== envAt) { envAt = key; envScene.add(dome); const n = pmrem.fromScene(envScene, 0, .1, 10); scene.add(dome); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
 }
@@ -1845,6 +1888,7 @@ function frame(now) {
   drawRivals(run, game.acc / DT, vdt); drawShots(run, vdt); fx.draw(vdt);
   const guard = run.guard > 0 || run.active?.('shield') || run.active?.('invincible'); bubble.visible = !!guard; if (guard) { bubble.position.copy(g).y += .5; bubble.material.uniforms.uA.value = run.guard > 0 ? 1 : .55; bubble.material.uniforms.uT.value = run.t; bubble.material.uniforms.uC.value.set(run.active?.('invincible') ? '#ffc145' : '#5fe8ff'); }
   if (vdt && run.state === 'riding' && run.craft.health < 35) fx.emit(vdt * (40 - run.craft.health) * .7, () => smoke.add(g.x + rnd(-.2, .2), g.y + .6, g.z + rnd(-.2, .2), run.craft.vel.x * .5, 1, run.craft.vel.z * .5, rnd(.7, 1.4), rnd(.4, .9), .2, .2, .21));
+  const h = BW.attitude(run.craft); ocean.u.uLamp.value.set(g.x, g.y + .6, g.z); ocean.u.uLampDir.value.set(Math.sin(h.heading), -.1, -Math.cos(h.heading)).normalize(); ocean.u.uLampOn.value = clamp(sky.night * 1.1 + sky.dark * .3 - .2, 0, 1) * .55;
   waterY.value = run.field.sample(g.x, g.z).base; scenery.update(run.route, run.s, cam.fresh); cam.fresh = false; scenery.animate(run, vdt); drawPickups(run); facade.emissiveIntensity = Math.max(sky.night, sky.dark * .7) * 1.5; glowMat.color.setScalar(.35 + Math.max(sky.night, sky.dark * .7) * 1.6);
   /*DRAW*/
   ocean.update(run.t, vdt, camera, g, run.field, run.swell);
@@ -1854,6 +1898,7 @@ function frame(now) {
 /*BOOT*/
 quality.set('auto'); game.title(); requestAnimationFrame(frame);
 if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, fx, settings, sky, scenery, snapCamera() { cam.snap = cam.fresh = true; }, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
+  weather, demoWeather(tod, type) { const W = { clear: [.32, 0, .00022, 0, 0], fog: [.6, .28, .0068, 0, 0], storm: [1, .8, .0015, 1, 4] }[type]; game.demoSky = game.demo = null; const f = BW.atmosphere; BW.atmosphere = (t, s, q) => ({ ...f(t, s, q), timeOfDay: tod, cloud: W[0], dark: W[1], fog: W[2], rain: W[3], wind: W[4], flash: type === 'storm' ? Math.max(0, Math.sin(t * 2)) ** 8 * .8 : 0, strike: type === 'storm' ? 1 + Math.floor(t / 3) : 0 }); return () => { BW.atmosphere = f; }; },
   demo(tod, wind) { game.demo = tod === null ? null : { timeOfDay: tod, cloud: wind > 15 ? .9 : .35, dark: wind > 15 ? .7 : 0 }; world.wind = wind; world.swell.setWind(wind, BW.WIND_DIR); },
   shiftWorld(dx, dz) { world.shiftWorld(dx, dz); for (const e of world.drainEvents()) game.event(e); } };
 /*MODULE*/
