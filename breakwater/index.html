@@ -4,8 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Breakwater</title>
+<style>
+  :root{--ink:#f2f7fa;--deep:#04141f;--foam:#dff3f5;--signal:#ff5a36;--green:#2ee6a6;--amber:#ffc145}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--deep);color:var(--ink);overflow:hidden;font-family:"Barlow Semi Condensed",system-ui,sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:none}
+  #view{position:fixed;inset:0;width:100%;height:100%;display:block}
+  [hidden]{display:none!important}
+  #fail{position:fixed;inset:0;z-index:50;background:var(--deep);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+  #fail p{max-width:46ch;margin:0;opacity:.8}
+/*CSS*/
+</style>
 </head>
 <body>
+<canvas id="view"></canvas>
+<div id="fail" hidden><h1></h1><p></p><button onclick="location.reload()">Reload</button> <a href="../index.html">Back to arcade</a></div>
+<!--UI-->
 <script id="core">
 /* Pure game logic: no DOM, no Three.js. Tested in Node by tests/breakwater. */
 (() => {
@@ -116,15 +130,22 @@ BW.Swell = class Swell {
     BW.ifft2(ar, ai, N); BW.ifft2(br, bi, N);
     for (let i = 0; i < h.length; i++) { h[i] = ar[i]; dx[i] = ai[i] * .9; dz[i] = br[i] * .9; }
   }
+  /** Catmull-Rom sample into oh/ox/oz; the ocean shader upsamples the same way. */
   _at(x, z) {
-    const { N, h, dx, dz } = this, s = N / this.L;
-    x *= s; z *= s;
-    const xf = Math.floor(x), zf = Math.floor(z), u = x - xf, v = z - zf, m = N - 1;
-    const x0 = xf & m, x1 = xf + 1 & m, z0 = (zf & m) * N, z1 = (zf + 1 & m) * N;
-    const a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v, i = z0 + x0, j = z0 + x1, k = z1 + x0, l = z1 + x1;
-    this.oh = h[i] * a + h[j] * b + h[k] * c + h[l] * d;
-    this.ox = dx[i] * a + dx[j] * b + dx[k] * c + dx[l] * d;
-    this.oz = dz[i] * a + dz[j] * b + dz[k] * c + dz[l] * d;
+    const { N, h, dx, dz } = this, k = N / this.L, m = N - 1;
+    x *= k; z *= k;
+    const xf = Math.floor(x), zf = Math.floor(z), u = x - xf, v = z - zf, u2 = u * u, u3 = u2 * u, v2 = v * v, v3 = v2 * v;
+    const a0 = (-u3 + 2 * u2 - u) / 2, a1 = (3 * u3 - 5 * u2 + 2) / 2, a2 = (-3 * u3 + 4 * u2 + u) / 2, a3 = (u3 - u2) / 2;
+    const x0 = xf - 1 & m, x1 = xf & m, x2 = xf + 1 & m, x3 = xf + 2 & m;
+    let H = 0, X = 0, Z = 0;
+    for (let j = 0; j < 4; j++) {
+      const w = j === 0 ? (-v3 + 2 * v2 - v) / 2 : j === 1 ? (3 * v3 - 5 * v2 + 2) / 2 : j === 2 ? (-3 * v3 + 4 * v2 + v) / 2 : (v3 - v2) / 2;
+      const r = (zf - 1 + j & m) * N, A = r + x0, B = r + x1, C = r + x2, D = r + x3;
+      H += w * (a0 * h[A] + a1 * h[B] + a2 * h[C] + a3 * h[D]);
+      X += w * (a0 * dx[A] + a1 * dx[B] + a2 * dx[C] + a3 * dx[D]);
+      Z += w * (a0 * dz[A] + a1 * dz[B] + a2 * dz[C] + a3 * dz[D]);
+    }
+    this.oh = H; this.ox = X; this.oz = Z;
   }
   sample(x, z) { this._at(x, z); return { h: this.oh, dx: this.ox, dz: this.oz }; }
   /** Surface height at a world point; amp scales the whole wave, sideways motion included. */
@@ -292,6 +313,382 @@ BW.WaterField = class WaterField {
 };
 /*CORE-END*/
 })();
+</script>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+const BW = globalThis.BW, { clamp, lerp, smooth } = BW;
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search), DEBUG = params.has('debug');
+
+function fail(title, text) {
+  $('fail').hidden = false; $('fail').querySelector('h1').textContent = title; $('fail').querySelector('p').textContent = text;
+}
+
+/* ---------- Renderer ---------- */
+const canvas = $('view');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { /* reported below */ }
+const gl = renderer && renderer.getContext();
+const FLOAT = gl && gl.getExtension('EXT_color_buffer_float'), HALF = gl && gl.getExtension('EXT_color_buffer_half_float');
+if (!gl || !renderer.capabilities.isWebGL2 || !(FLOAT || HALF)) {
+  fail('This browser can\u2019t draw the ocean', 'Breakwater needs WebGL 2 with floating-point textures. Try a current version of Chrome, Edge, Firefox or Safari, with hardware acceleration turned on.');
+  throw new Error('WebGL2 float targets unavailable');
+}
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.info.autoReset = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000);
+const CALC = FLOAT ? THREE.FloatType : THREE.HalfFloatType;
+
+/* ---------- GPU passes ---------- */
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), quadScene = new THREE.Scene(), quadCam = new THREE.Camera();
+quad.frustumCulled = false; quadScene.add(quad);
+function pass(fragmentShader, uniforms) {
+  return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, depthTest: false, depthWrite: false,
+    vertexShader: 'in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: 'precision highp float;precision highp int;precision highp sampler2D;\n' + fragmentShader });
+}
+function runPass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
+function target(n, type, o = {}) {
+  return new THREE.WebGLRenderTarget(n, n, { type, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, ...o });
+}
+function mapTarget(n) {      // two filtered, mipmapped maps written in one pass
+  const t = new THREE.WebGLMultipleRenderTargets(n, n, 2, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false });
+  for (const x of t.texture) {
+    x.type = THREE.HalfFloatType; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter;
+    x.generateMipmaps = true; x.anisotropy = 4;
+  }
+  return t;
+}
+function dataTex(data, n) {
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.FloatType);
+  t.needsUpdate = true; return t;
+}
+
+/* Tiling noise: R cloud fbm, G foam cells, B fine fbm */
+function noiseTexture(n = 256) {
+  const r = BW.rng(77), d = new Uint8Array(n * n * 4), grids = {};
+  const lattice = p => grids[p] || (grids[p] = Float32Array.from({ length: p * p }, () => r()));
+  const vn = (x, y, p) => {
+    const g = lattice(p); x *= p; y *= p; const xi = Math.floor(x), yi = Math.floor(y), a = x - xi, b = y - yi;
+    const u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), q = (i, j) => g[((yi + j) % p) * p + (xi + i) % p];
+    return lerp(lerp(q(0, 0), q(1, 0), u), lerp(q(0, 1), q(1, 1), u), v);
+  };
+  const fbm = (x, y, p, o) => { let s = 0, a = .5, t = 0; for (let i = 0; i < o; i++) { s += a * vn(x, y, p); t += a; p *= 2; a *= .5; } return s / t; };
+  const C = 14, cells = Array.from({ length: C * C }, () => [r(), r()]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, o = (y * n + x) * 4; let m1 = 9, m2 = 9;
+    const wx = u * C + (fbm(u, v, 8, 2) - .5) * 1.2, wy = v * C + (fbm(v, u, 8, 2) - .5) * 1.2, ci = Math.floor(wx), cj = Math.floor(wy);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const c = cells[((cj + j + C) % C) * C + (ci + i + C) % C], q = Math.hypot(ci + i + c[0] - wx, cj + j + c[1] - wy);
+      if (q < m1) { m2 = m1; m1 = q; } else if (q < m2) m2 = q;
+    }
+    d[o] = 255 * fbm(u, v, 4, 6); d[o + 1] = 255 * clamp(1 - (m2 - m1) * 2.2, 0, 1); d[o + 2] = 255 * fbm(v, u, 16, 4); d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+const noise = noiseTexture();
+
+/* ---------- Sky: one model for the dome, reflections and haze ---------- */
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z), RGB = (r, g, b) => new THREE.Vector3(r, g, b);
+const sky = {
+  sunDir: V3(0, .5, -.8).normalize(), sunColor: RGB(8, 7, 6), horizon: RGB(.5, .7, .9), zenith: RGB(.1, .28, .68),
+  fog: .00022, night: 0, cloud: .35, dark: 0, flash: 0, time: 0
+};
+const PALETTE = [   // sun height, zenith, horizon, sunlight
+  [-.25, [.006, .011, .034], [.022, .038, .08], [0, 0, 0]],
+  [-.06, [.04, .06, .19], [.42, .17, .17], [0, 0, 0]],
+  [.03, [.09, .13, .33], [1.0, .42, .2], [5.2, 1.7, .55]],
+  [.16, [.12, .23, .5], [.96, .55, .32], [8, 4.3, 2]],
+  [.45, [.085, .24, .6], [.52, .69, .86], [8.5, 7.4, 6]],
+  [1, [.07, .22, .58], [.5, .68, .86], [9, 8, 6.8]]];
+/** Sets sun, colours and haze for a time of day (0..1, noon at 0.5). */
+function setSky({ timeOfDay, cloud = .35, dark = 0, fog = .00022, flash = 0 }, forward = 0) {
+  const e = Math.sin((timeOfDay - .25) * TAU), i = clamp(PALETTE.filter(p => p[0] <= e).length, 1, PALETTE.length - 1);
+  const a = PALETTE[i - 1], b = PALETTE[i], t = clamp((e - a[0]) / (b[0] - a[0]), 0, 1), mix = k => [0, 1, 2].map(j => lerp(a[k][j], b[k][j], t));
+  sky.zenith.fromArray(mix(1)); sky.horizon.fromArray(mix(2)); sky.sunColor.fromArray(mix(3));
+  sky.night = 1 - smooth(-.18, .06, e);
+  const moon = e < -.05, h = moon ? .42 : Math.max(e, .025), az = forward + (moon ? .5 : -.32);
+  sky.sunDir.set(Math.sin(az), h * 1.15, -Math.cos(az)).normalize();
+  if (moon) { const m = smooth(-.05, -.2, e) || (1 - smooth(-.2, -.05, e)); sky.sunColor.set(.55, .7, 1.05).multiplyScalar(m); }
+  const grey = (sky.zenith.x + sky.zenith.y + sky.zenith.z + sky.horizon.x + sky.horizon.y + sky.horizon.z) / 6;
+  for (const c of [sky.zenith, sky.horizon]) { c.lerp(RGB(grey * .85, grey * .95, grey * 1.05), dark * .85); c.multiplyScalar(1 - dark * .5); }
+  sky.sunColor.multiplyScalar((1 - dark) ** 2.6);
+  Object.assign(sky, { cloud, dark, fog, flash });
+}
+const TAU = Math.PI * 2;
+const skyU = {
+  uSun: { value: sky.sunDir }, uSunCol: { value: sky.sunColor }, uHorizon: { value: sky.horizon }, uZenith: { value: sky.zenith },
+  uNoise: { value: noise }, uCloud: { value: .35 }, uDark: { value: 0 }, uFog: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uNight: { value: 0 }
+};
+const SKY_GLSL = `
+uniform vec3 uSun,uSunCol,uHorizon,uZenith;uniform sampler2D uNoise;uniform float uCloud,uDark,uFog,uFlash,uTime,uNight;
+vec3 skyBase(vec3 d){
+  float y=max(d.y,0.),s=max(dot(d,uSun),0.);
+  float az=dot(normalize(d.xz+1e-5),normalize(uSun.xz+1e-5))*.5+.5;
+  vec3 hz=mix(mix(uHorizon,uZenith,.45)*vec3(.95,1.,1.08),uHorizon,mix(.25,1.,az*az));
+  vec3 c=mix(uZenith,hz,exp(-y*4.6));
+  c+=uSunCol*(.010*pow(s,5.)+.03*pow(s,40.)+.07*pow(s,350.));
+  return c+uFlash*vec3(.55,.62,.8)*(.5+.5*y);
+}
+vec3 skyColor(vec3 d){
+  vec3 c=skyBase(d);
+  float y=max(d.y,0.);
+  vec2 p=d.xz/(y+.09)*.035+uTime*vec2(.0006,.0011);
+  float n=texture2D(uNoise,p).r*.62+texture2D(uNoise,p*2.7+.31).r*.38;
+  float cov=smoothstep(.62-uCloud*.5,.86-uCloud*.38,n);
+  float thick=smoothstep(.55,.9,n+uCloud*.25);
+  float s=max(dot(d,uSun),0.);
+  vec3 lit=mix(uHorizon,vec3(dot(uHorizon,vec3(.33))),.35)*1.05+uSunCol*(.05+.16*pow(s,6.))*(1.-.65*thick);
+  vec3 cloud=mix(lit,uZenith*.55+uHorizon*.18,thick*(.35+.5*uDark))+uFlash*vec3(.7,.75,.95)*n;
+  return mix(c,cloud,cov*smoothstep(.0,.16,y)*.92);
+}
+vec3 haze(vec3 c,vec3 view,float dist){
+  vec3 d=normalize(vec3(view.x,.012,view.z));
+  float f=1.-exp(-pow(dist*uFog,1.35));
+  return mix(c,skyBase(d),f);
+}`;
+const TONE = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+  uniforms: skyU, side: THREE.BackSide, depthWrite: false, depthTest: false,
+  vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;}',
+  fragmentShader: `varying vec3 vD;${SKY_GLSL}
+  float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  void main(){vec3 d=normalize(vD);vec3 c=skyColor(vec3(d.x,max(d.y,0.),d.z));
+    float s=dot(d,uSun);float disk=mix(smoothstep(.99985,.99993,s),smoothstep(.99965,.9998,s),uNight);
+    c+=uSunCol*disk*mix(9.,2.2,uNight)*(1.-uDark);
+    if(uNight>.01&&d.y>0.){vec3 q=d*170.;vec3 g=floor(q);float r=h2(g.xy+g.z*17.3);vec3 f=fract(q)-.5;
+      c+=uNight*(1.-uCloud)*smoothstep(.985,1.,r)*smoothstep(.35,.0,length(f))*vec3(.9,.95,1.1)*.8*smoothstep(0.,.25,d.y);}
+    c=haze(c,d,mix(9000.,0.,smoothstep(-.01,.1+uFog*60.,d.y)));
+    gl_FragColor=vec4(c,1.);${TONE}}` }));
+dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome);
+
+/* ---------- Ocean ---------- */
+const WAKE_N = 512, WAKE_SIZE = 128, MAX_STAMPS = 32;
+const WATER_GLSL = `
+uniform sampler2D uField;uniform vec3 uFieldO;uniform sampler2D uSwell,uSwellS,uChop,uChopS,uWake;uniform vec3 uWakeO;uniform float uChopAmp;
+vec4 field(vec2 p){vec2 g=clamp((p-uFieldO.xy)/uFieldO.z,vec2(0.),vec2(254.99));ivec2 i=ivec2(g);vec2 f=g-vec2(i);
+  return mix(mix(texelFetch(uField,i,0),texelFetch(uField,i+ivec2(1,0),0),f.x),mix(texelFetch(uField,i+ivec2(0,1),0),texelFetch(uField,i+ivec2(1,1),0),f.x),f.y);}
+`;
+class Ocean {
+  constructor(renderer, { gpuN = 256 } = {}) {
+    this.gpuN = 0; this.frames = 0; this.stamps = []; this.wakeOrigin = { x: 0, z: 0 }; this.gpuBands = true;
+    this.swellT = dataTex(new Float32Array(64 * 64 * 4), 64);
+    this.swellMap = mapTarget(256);
+    this.up = pass(`uniform sampler2D uSrc;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
+      const float C=250./64.;
+      void w4(float t,out vec4 w,out vec4 d){float a=t*t,b=a*t;
+        w=.5*vec4(-b+2.*a-t,3.*b-5.*a+2.,-3.*b+4.*a+t,b-a);d=.5*vec4(-3.*a+4.*t-1.,9.*a-10.*t,-9.*a+8.*t+1.,3.*a-2.*t);}
+      void main(){vec2 g=gl_FragCoord.xy/4.;ivec2 i=ivec2(floor(g));vec2 f=g-vec2(i);vec4 wx,wy,dx,dy;w4(f.x,wx,dx);w4(f.y,wy,dy);
+        vec3 v=vec3(0.),gx=vec3(0.),gz=vec3(0.);
+        for(int y=0;y<4;y++)for(int x=0;x<4;x++){vec3 s=texelFetch(uSrc,(i+ivec2(x-1,y-1))&63,0).xyz;v+=s*wx[x]*wy[y];gx+=s*dx[x]*wy[y];gz+=s*wx[x]*dy[y];}
+        gx/=C;gz/=C;float J=(1.+gx.y)*(1.+gz.z)-gx.z*gz.y;
+        o0=vec4(v,J);o1=vec4(gx.x/max(1.+gx.y,.3),gz.x/max(1.+gz.z,.3),0.,1.);}`, { uSrc: { value: this.swellT } });
+    this.fieldT = null;
+    this.wake = [0, 1].map(() => target(WAKE_N, THREE.HalfFloatType, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }));
+    for (const w of this.wake) { renderer.setRenderTarget(w); renderer.setClearColor(0, 0); renderer.clear(); }
+    const stampA = Array.from({ length: MAX_STAMPS }, () => new THREE.Vector4()), stampB = Array.from({ length: MAX_STAMPS }, () => new THREE.Vector4());
+    this.sim = pass(`uniform sampler2D uPrev,uSwell,uChop,uNoise;uniform ivec2 uShift;uniform vec3 uWakeO;uniform vec4 uA[${MAX_STAMPS}],uB[${MAX_STAMPS}];uniform int uCount;uniform float uDt,uFold,uChopAmp;
+      out vec4 o;
+      vec4 P(ivec2 i){return (any(lessThan(i,ivec2(0)))||any(greaterThanEqual(i,ivec2(${WAKE_N}))))?vec4(0.):texelFetch(uPrev,i,0);}
+      void main(){ivec2 i=ivec2(gl_FragCoord.xy)+uShift;vec4 c=P(i);
+        float lap=P(i+ivec2(1,0)).g+P(i-ivec2(1,0)).g+P(i+ivec2(0,1)).g+P(i-ivec2(0,1)).g-4.*c.g;
+        float h=c.g+(c.g-c.b)*.992+lap*.10;h*=.996;
+        vec2 p=uWakeO.xy+gl_FragCoord.xy*${(WAKE_SIZE / WAKE_N).toFixed(4)};
+        float blur=(P(i+ivec2(1,0)).r+P(i-ivec2(1,0)).r+P(i+ivec2(0,1)).r+P(i-ivec2(0,1)).r)*.25;
+        float foam=mix(c.r,blur,.05)*exp(-uDt*.42);
+        float J=texture(uSwell,p/250.).a+(texture(uChop,p/40.).a-1.)*uChopAmp*8.;
+        foam+=smoothstep(uFold,uFold-.35,J)*uDt*1.6;
+        for(int k=0;k<uCount;k++){vec2 d=p-uA[k].xy;float r=uA[k].z,q=dot(d,d)/(r*r);if(q<4.){float g=exp(-q*1.8);foam+=g*uA[k].w;h+=g*uB[k].x;}}
+        vec2 e=min(gl_FragCoord.xy,${WAKE_N}.-gl_FragCoord.xy)/24.;float m=clamp(min(e.x,e.y),0.,1.);
+        o=vec4(clamp(foam,0.,1.6),clamp(h,-.6,.6)*m,c.g*m,1.);}`,
+      { uPrev: { value: null }, uSwell: { value: null }, uChop: { value: null }, uNoise: { value: noise }, uShift: { value: new THREE.Vector2() }, uWakeO: { value: V3(0, 0, 0) },
+        uA: { value: stampA }, uB: { value: stampB }, uCount: { value: 0 }, uDt: { value: 1 / 60 }, uFold: { value: .6 }, uChopAmp: { value: 1 } });
+    this.u = { ...skyU, uField: { value: null }, uFieldO: { value: V3(0, 0, 4) }, uSwell: { value: this.swellMap.texture[0] }, uSwellS: { value: this.swellMap.texture[1] },
+      uChop: { value: null }, uChopS: { value: null }, uWake: { value: null }, uWakeO: { value: V3(0, 0, WAKE_SIZE) }, uChopAmp: { value: 1 }, uFold: { value: .6 },
+      uFan: { value: new THREE.Vector4() }, uRough: { value: 1 }, uBoxA: { value: Array.from({ length: 8 }, () => V3(0, 0, 0)) }, uBoxB: { value: Array.from({ length: 8 }, () => V3(0, 0, 0)) },
+      uBoxC: { value: Array.from({ length: 8 }, () => V3(0, 0, 0)) }, uBoxN: { value: 0 }, uLamp: { value: V3(0, 0, 0) }, uLampDir: { value: V3(0, 0, -1) }, uLampOn: { value: 0 } };
+    this.setBands(gpuN); this.setMesh(1);
+    this.probe = pass(`${WATER_GLSL}uniform vec2 uP[32];out vec4 o;void main(){vec2 x=uP[int(gl_FragCoord.x)];vec4 f=field(x);vec2 p=x;
+      for(int i=0;i<3;i++)p=x-textureLod(uSwell,p/250.,0.).yz*f.y;o=vec4(f.x+f.y*textureLod(uSwell,p/250.,0.).x);}`, { ...this.u, uP: { value: Array.from({ length: 32 }, () => new THREE.Vector2()) } });
+    this.probeT = new THREE.WebGLRenderTarget(32, 1, { type: CALC, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  }
+  /** Fine wave bands: chop (40 m tile) and ripple (9 m tile) in one GPU transform. */
+  setBands(N) {
+    if (N === this.gpuN) return;
+    for (const t of this.fft || []) t.dispose(); this.chopMap?.dispose(); this.h0A?.dispose(); this.h0B?.dispose();
+    this.gpuN = N; this.fft = [0, 1].map(() => target(N, CALC)); this.chopMap = mapTarget(N);
+    const band = (L, lo, hi, seed, norm) => {
+      const r = BW.rng(seed), re = new Float32Array(N * N), im = new Float32Array(N * N), d = new Float32Array(N * N * 4), dk = TAU / L; let sum = 0;
+      for (let i = 0; i < N * N; i++) {
+        const m = Math.sqrt(-Math.log(1 - r())), a = TAU * r(), x = i % N, z = i / N | 0, kx = (x < N / 2 ? x : x - N) * dk, kz = (z < N / 2 ? z : z - N) * dk, k = Math.hypot(kx, kz);
+        if (k < TAU / hi || k > TAU / lo || x === N / 2 || z === N / 2) continue;
+        const A = Math.sqrt(BW.spectrum(kx, kz, 10, WIND_DIR) + BW.spectrum(kx, kz, 10, WIND_DIR + .9) * .5) * dk;
+        re[i] = m * Math.cos(a) * A; im[i] = m * Math.sin(a) * A; sum += 2 * (re[i] ** 2 + im[i] ** 2) * (norm.slope ? k * k : 1);
+      }
+      const s = norm.rms / Math.sqrt(sum);
+      for (let i = 0; i < N * N; i++) { const j = ((N - (i / N | 0)) % N) * N + (N - i % N) % N; d.set([re[i] * s, im[i] * s, re[j] * s, -im[j] * s], i * 4); }
+      return dataTex(d, N);
+    };
+    this.h0A = band(40, 1.2, 10, 11, { rms: .07 }); this.h0B = band(9, .06, 1.2, 12, { rms: .15, slope: true });
+    this.specP = pass(`uniform sampler2D uA,uB;uniform float uT;out vec4 o;const float N=${N}.;
+      vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
+      vec2 H(sampler2D s,ivec2 i,float k){vec4 h=texelFetch(s,i,0);const float w0=${(TAU / BW.LOOP).toFixed(8)};float w=floor(sqrt(9.81*k)/w0+.5)*w0;float a=w*uT;vec2 e=vec2(cos(a),-sin(a));return cm(h.xy,e)+cm(h.zw,vec2(e.x,-e.y));}
+      void main(){ivec2 i=ivec2(gl_FragCoord.xy);vec2 n=vec2(i);n-=N*step(N*.5,n);float l=length(n);if(l<.5){o=vec4(0.);return;}
+        vec2 a=H(uA,i,l*${(TAU / 40).toFixed(8)}),b=H(uB,i,l*${(TAU / 9).toFixed(8)});vec2 u=n/l;vec2 ia=vec2(-a.y,a.x);
+        vec2 dx=ia*u.x,dz=ia*u.y;o=vec4(a+vec2(-dx.y,dx.x),dz+vec2(-b.y,b.x));}`, { uA: { value: this.h0A }, uB: { value: this.h0B }, uT: { value: 0 } });
+    this.fftP = pass(`uniform sampler2D uS;uniform int uSub;uniform bool uV;out vec4 o;const int N=${N};
+      void main(){ivec2 c=ivec2(gl_FragCoord.xy);int i=uV?c.y:c.x,h=uSub/2;int e=(i/uSub)*h+i%h;
+        vec4 a=texelFetch(uS,uV?ivec2(c.x,e):ivec2(e,c.y),0),b=texelFetch(uS,uV?ivec2(c.x,e+N/2):ivec2(e+N/2,c.y),0);
+        float t=6.28318530718*float(i%uSub)/float(uSub);vec2 w=vec2(cos(t),sin(t));
+        o=a+vec4(w.x*b.x-w.y*b.y,w.x*b.y+w.y*b.x,w.x*b.z-w.y*b.w,w.x*b.w+w.y*b.z);}`, { uS: { value: null }, uSub: { value: 2 }, uV: { value: false } });
+    this.mapP = pass(`uniform sampler2D uS;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;const int M=${N - 1};
+      void main(){ivec2 i=ivec2(gl_FragCoord.xy);vec4 c=texelFetch(uS,i,0),l=texelFetch(uS,(i-ivec2(1,0))&M,0),r=texelFetch(uS,(i+ivec2(1,0))&M,0),d=texelFetch(uS,(i-ivec2(0,1))&M,0),u=texelFetch(uS,(i+ivec2(0,1))&M,0);
+        const float A=${N}./80.,B=${N}./18.;vec4 x=(r-l),z=(u-d);float J=(1.+x.y*A)*(1.+z.z*A)-x.z*z.y*A*A;
+        o0=vec4(c.xyz,J);o1=vec4(x.x*A,z.x*A,x.w*B,z.w*B);}`, { uS: { value: null } });
+    this.u.uChop.value = this.chopMap.texture[0]; this.u.uChopS.value = this.chopMap.texture[1];
+  }
+  /** Fan-shaped grid from the camera to the horizon; detail 0..1. */
+  setMesh(detail) {
+    if (detail === this.detail) return; this.detail = detail;
+    const A = Math.round(lerp(130, 260, detail)), grow = lerp(.03, .0155, detail), radii = [];
+    for (let r = .8; r < 7000; r += Math.max(.22, r * grow)) radii.push(r); radii.push(14000);
+    const pos = new Float32Array((A + 1) * radii.length * 3), idx = [];
+    radii.forEach((r, j) => { for (let i = 0; i <= A; i++) pos.set([(i / A * 2 - 1), r, r * grow], (j * (A + 1) + i) * 3); });
+    for (let j = 0; j < radii.length - 1; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+    if (this.mesh) { this.mesh.geometry.dispose(); this.mesh.geometry = g; return; }
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.DoubleSide,
+      vertexShader: `precision highp sampler2D;${WATER_GLSL}uniform vec4 uFan;varying vec3 vW;varying vec2 vP;varying vec4 vF;varying float vH;
+      void main(){float a=position.x*uFan.w+uFan.z;vec2 p=uFan.xy+vec2(sin(a),-cos(a))*position.y;
+        vec4 f=field(p);vec4 s=textureLod(uSwell,p/250.,max(0.,log2(position.z)));
+        float ca=uChopAmp*sqrt(f.y)*(1.-smoothstep(60.,220.,position.y));vec3 c=ca>.001?textureLod(uChop,p/40.,max(0.,log2(position.z*6.4))).xyz*ca:vec3(0.);
+        float far=1.-smoothstep(2500.,6000.,position.y);
+        vec2 q=p+(s.yz*f.y+c.yz)*far;float y=f.x+(f.y*s.x+c.x)*far;
+        vec2 wu=(q-uWakeO.xy)/uWakeO.z;if(all(greaterThan(wu,vec2(0.)))&&all(lessThan(wu,vec2(1.))))y+=textureLod(uWake,wu,0.).g;
+        vW=vec3(q.x,y,q.y);vP=p;vF=f;vH=f.y*s.x+c.x;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
+      fragmentShader: `precision highp sampler2D;${WATER_GLSL}${SKY_GLSL}
+      uniform float uFold,uRough;uniform vec3 uBoxA[8],uBoxB[8],uBoxC[8];uniform int uBoxN;uniform vec3 uLamp,uLampDir;uniform float uLampOn;
+      varying vec3 vW;varying vec2 vP;varying vec4 vF;varying float vH;
+      void main(){
+        vec3 V=cameraPosition-vW;float dist=length(V);V/=dist;
+        float amp=vF.y,ca=uChopAmp*sqrt(amp);
+        vec4 sw=texture2D(uSwellS,vP/250.),ch=texture2D(uChopS,vP/40.);
+        vec2 rp=texture2D(uChopS,vP/9.).zw;
+        vec2 wu=(vW.xz-uWakeO.xy)/uWakeO.z;float inW=step(0.,min(wu.x,wu.y))*step(max(wu.x,wu.y),1.);vec4 wk=inW>0.?texture2D(uWake,wu):vec4(0.);
+        vec2 ws=vec2(0.);if(inW>0.){float e=1./${WAKE_N}.;ws=vec2(texture2D(uWake,wu+vec2(e,0.)).g-texture2D(uWake,wu-vec2(e,0.)).g,texture2D(uWake,wu+vec2(0.,e)).g-texture2D(uWake,wu-vec2(0.,e)).g)*${(WAKE_N / WAKE_SIZE / 2).toFixed(2)};}
+        float flow=vF.w;
+        vec2 sl=sw.xy*amp+ch.xy*ca*1.15+rp*(.55+.45*uChopAmp)*mix(1.,.45,smoothstep(20.,160.,dist))+ws*1.3;
+        vec3 N=normalize(vec3(-sl.x,1.,-sl.y));
+        float nv=max(dot(N,V),0.);if(dot(N,V)<.02)N=normalize(N+V*(.02-dot(N,V)));
+        float rough=mix(.05,.24,smoothstep(8.,700.,dist))*uRough+.03*uChopAmp;
+        float F=.02+.98*pow(1.-nv,5.)/(1.+18.*rough*rough*3.);
+        vec3 R=reflect(-V,N);R.y=abs(R.y)*.96+.04*rough+.004;R=normalize(R);
+        vec3 refl=skyColor(R);
+        float bt=1e9;for(int i=0;i<uBoxN;i++){vec3 t0=(uBoxA[i]-vW)/R,t1=(uBoxB[i]-vW)/R;vec3 a=min(t0,t1),b=max(t0,t1);float n=max(max(a.x,a.y),a.z),f=min(min(b.x,b.y),b.z);
+          if(f>max(n,0.)&&n<bt){bt=n;refl=mix(haze(uBoxC[i],R,dist+n),refl,.12);}}
+        vec3 L=uSun,Hv=normalize(L+V);float nh=max(dot(N,Hv),0.),nl=max(dot(N,L),0.),a2=pow(rough+.035,2.);a2*=a2;a2=max(a2,2e-5);
+        float D=a2/(3.14159*pow(nh*nh*(a2-1.)+1.,2.));
+        float occl=bt<1e8?.1:1.;
+        vec3 glint=uSunCol*min(D*.25*(.02+.98*pow(1.-max(dot(Hv,V),0.),5.))*4.,14.)*nl*occl;
+        vec3 amb=uZenith*.65+uHorizon*.35;
+        float shallow=exp(-vF.z*.16);
+        vec3 deep=mix(vec3(.004,.040,.066),vec3(.018,.105,.098),shallow);
+        vec3 body=deep*(amb*2.1+uSunCol*.16*max(uSun.y+.15,.05)+uFlash);
+        float crest=clamp(vH*.55+.35,0.,1.6),back=pow(max(dot(V,-normalize(vec3(L.x,L.y*.2,L.z))),0.),3.);
+        body+=vec3(.02,.22,.18)*(uSunCol*.085*(back*1.5+.12)+amb*.12)*crest*crest*(1.-nv*.35);
+        vec3 col=mix(body,refl,F)+glint;
+        float J=sw.a;J=texture2D(uSwell,vP/250.).a;J=mix(1.,J,amp)+(texture2D(uChop,vP/40.).a-1.)*ca*.55;
+        float cap=smoothstep(uFold-.02,uFold-.4,J)*(inW>0.?.45:1.);
+        float foam=clamp(cap+wk.r*.95+flow*.9,0.,1.4);
+        vec2 fd=flow>0.?vec2(0.,uTime*2.):vec2(0.);
+        float n1=texture2D(uNoise,vP/7.+fd*.1).g,n2=texture2D(uNoise,vP/2.3+.4+fd*.3).g,n3=texture2D(uNoise,vP/19.).b;
+        float lace=(n1*.55+n2*.45)*(.65+.7*n3);
+        float m=smoothstep(1.-foam,1.45-foam*.72,lace+foam*.22);m=mix(m,foam*.55,smoothstep(60.,400.,dist));
+        vec3 fcol=(amb*.95+uSunCol*.17*(.35+.65*max(dot(normalize(N+vec3(0.,.6,0.)),L),0.))+uFlash*.6)*vec3(.92,.97,1.);
+        col=mix(col,fcol,clamp(m,0.,.94));
+        if(uLampOn>.01){vec3 ld=vW-uLamp;float l=length(ld);float cone=smoothstep(.86,.97,dot(ld/l,uLampDir));col+=vec3(1.,.93,.8)*cone*uLampOn*(1.-smoothstep(10.,75.,l))*(.05+m*.5+.5*pow(max(dot(reflect(ld/l,N),V),0.),30.));}
+        col=haze(col,-V,dist);
+        gl_FragColor=vec4(col,1.);${TONE}}` }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
+  }
+  /** Adds foam, and pushes the surface by lift metres, around a world point this frame. */
+  stamp(x, z, radius, foam, lift = 0) { if (this.stamps.length < MAX_STAMPS) this.stamps.push([x, z, radius, foam, lift]); }
+  setReflectors(boxes) {
+    const n = Math.min(8, boxes.length); this.u.uBoxN.value = n;
+    for (let i = 0; i < n; i++) { this.u.uBoxA.value[i].copy(boxes[i].min); this.u.uBoxB.value[i].copy(boxes[i].max); this.u.uBoxC.value[i].copy(boxes[i].color); }
+  }
+  update(t, dt, camera, focus, field, swell) {
+    const u = this.u, d = this.swellT.image.data;
+    for (let i = 0; i < swell.h.length; i++) { const o = i * 4; d[o] = swell.h[i]; d[o + 1] = swell.dx[i]; d[o + 2] = swell.dz[i]; }
+    this.swellT.needsUpdate = true; runPass(this.up, this.swellMap);
+    if (!this.fieldT) { this.fieldT = dataTex(field.data, 256); u.uField.value = this.fieldT; this.fv = field.version; }
+    if (this.fv !== field.version) { this.fv = field.version; this.fieldT.image.data = field.data; this.fieldT.needsUpdate = true; }
+    u.uFieldO.value.set(field.origin.x, field.origin.z, field.cell);
+    u.uChopAmp.value = this.gpuBands ? clamp(swell.wind / 10, .45, 1.35) : 0;
+    u.uFold.value = lerp(.6, 1.0, smooth(5, 18, swell.wind));
+    this.specP.uniforms.uT.value = t % BW.LOOP; runPass(this.specP, this.fft[0]);
+    let src = 0;
+    for (const v of [false, true]) for (let s = 2; s <= this.gpuN; s *= 2) {
+      const q = this.fftP.uniforms; q.uS.value = this.fft[src].texture; q.uSub.value = s; q.uV.value = v; runPass(this.fftP, this.fft[src ^= 1]);
+    }
+    this.mapP.uniforms.uS.value = this.fft[src].texture; runPass(this.mapP, this.chopMap);
+    // wake and foam patch follows the focus point in whole texels
+    const cell = WAKE_SIZE / WAKE_N, q = this.sim.uniforms, ox = Math.round((focus.x - WAKE_SIZE / 2) / cell), oz = Math.round((focus.z - WAKE_SIZE / 2) / cell);
+    if (dt > 0) {
+      q.uShift.value.set(ox - Math.round(this.wakeOrigin.x / cell), oz - Math.round(this.wakeOrigin.z / cell));
+      this.wakeOrigin = { x: ox * cell, z: oz * cell };
+      q.uPrev.value = this.wake[0].texture; q.uSwell.value = u.uSwell.value; q.uChop.value = u.uChop.value; q.uWakeO.value.set(this.wakeOrigin.x, this.wakeOrigin.z, WAKE_SIZE);
+      q.uDt.value = Math.min(dt, .05); q.uFold.value = u.uFold.value; q.uChopAmp.value = u.uChopAmp.value * .07; q.uCount.value = this.stamps.length;
+      this.stamps.forEach((s, i) => { q.uA.value[i].set(s[0], s[1], s[2], s[3]); q.uB.value[i].set(s[4], 0, 0, 0); });
+      runPass(this.sim, this.wake[1]); this.wake.reverse(); this.stamps.length = 0;
+    }
+    u.uWake.value = this.wake[0].texture; u.uWakeO.value.set(this.wakeOrigin.x, this.wakeOrigin.z, WAKE_SIZE);
+    const f = camera.getWorldDirection(V3(0, 0, 0)), yaw = Math.atan2(f.x, -f.z), half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+    u.uFan.value.set(camera.position.x - Math.sin(yaw) * 9, camera.position.z + Math.cos(yaw) * 9, yaw, Math.min(half + .3, 1.5));
+    renderer.setRenderTarget(null); this.frames++;
+  }
+  shift(dx, dz) { this.wakeOrigin.x += dx; this.wakeOrigin.z += dz; }
+  readHeights(points) {
+    this.u.uField.value = this.fieldT; const out = new Float32Array(128), p = this.probe.uniforms.uP.value;
+    points.forEach((q, i) => p[i].set(q.x, q.z));
+    this.u.uFieldO.value.set(world.field.origin.x, world.field.origin.z, world.field.cell);
+    for (const k in this.u) this.probe.uniforms[k] = this.u[k];
+    runPass(this.probe, this.probeT); renderer.readRenderTargetPixels(this.probeT, 0, 0, 32, 1, out); renderer.setRenderTarget(null);
+    return points.map((_, i) => out[i * 4]);
+  }
+}
+const WIND_DIR = 2.75;      // heading the waves travel: mostly toward the rider, slightly across
+/*DEMO*/
+const ocean = new Ocean(renderer, { gpuN: 256 });
+scene.add(ocean.mesh);
+let world, demo = { tod: .5, wind: 8 };
+function buildWorld(seed) {
+  const route = new BW.Route(seed), swell = new BW.Swell({ seed }); swell.setWind(8, WIND_DIR); swell.update(0); route.ensure(100);
+  const field = new BW.WaterField(route, swell); field.recentre(100, true); world = { route, swell, field, ocean };
+}
+buildWorld(5);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now(), T = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  world.swell.update(T); const p = world.route.at(120);
+  camera.position.set(p.x, world.field.height(p.x, p.z) + 2.6, p.z); camera.lookAt(p.x + Math.sin(p.heading) * 20, 1.4, p.z - Math.cos(p.heading) * 20); camera.updateMatrixWorld();
+  setSky({ timeOfDay: demo.tod, cloud: demo.wind > 15 ? .9 : .35, dark: demo.wind > 15 ? .7 : 0 });
+  skyU.uCloud.value = sky.cloud; skyU.uDark.value = sky.dark; skyU.uFog.value = sky.fog; skyU.uNight.value = sky.night; skyU.uTime.value = T;
+  ocean.update(T, dt, camera, p, world.field, world.swell);
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, world: () => world, demo(tod, wind) { demo = { tod, wind }; world.swell.setWind(wind, WIND_DIR); },
+  shiftWorld(dx, dz) { world.route.shift(dx, dz); world.field.shift(dx, dz); ocean.shift(dx, dz); } };
+/*DEMO-END*/
+/*MODULE*/
 </script>
 </body>
 </html>
