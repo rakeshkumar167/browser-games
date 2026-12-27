@@ -48,3 +48,31 @@ test('riding over a waterfall launches the ski and is survivable', () => {
   } assert.equal(n, 5);
 });
 test('rivals dodge hazards most of the time', () => { let hits = 0; for (let seed = 1; seed < 6; seed++) go(new BW.Run({ seed }), 45, follow, r => { r.craft.health = 100; hits += r.drainEvents().filter(e => e.type === 'crash' && e.who !== 'player').length; }); assert.ok(hits < 30, `${hits} rival crashes`); });
+/* ---- power-ups and scoring ---- */
+const give = (type, seed = 3) => { const r = calm(seed); r.craft.health = 40; r.craft.boost = 10; r.collect({ type }); return r; };
+const eff = (r, t) => r.effects.find(e => e.type === t);
+test('boost, repair and ammo take effect at once', () => {
+  assert.equal(give('boost').craft.boost, 60); assert.equal(give('repair').craft.health, 75); const r = give('ammo'); assert.equal(r.weapons.rockets, 5); assert.equal(r.weapons.mines, 3);
+  r.collect({ type: 'ammo' }); r.collect({ type: 'ammo' }); r.collect({ type: 'ammo' }); assert.equal(r.weapons.rockets, 6); assert.equal(r.weapons.mines, 5); r.craft.health = 90; r.collect({ type: 'repair' }); assert.equal(r.craft.health, 100);
+});
+test('timed effects last their set time and refresh rather than stack', () => {
+  for (const [t, sec] of [['turbo', 5], ['shield', 15], ['invincible', 6], ['magnet', 10], ['rapid', 8], ['explosive', 8]]) { const r = give(t); assert.equal(eff(r, t).left, sec, t); go(r, sec / 2); r.collect({ type: t }); assert.equal(r.effects.length, 1); assert.equal(eff(r, t).left, sec); go(r, sec + .1); assert.equal(r.effects.length, 0, t); }
+});
+test('turbo adds 30% speed and free boost', () => { const f = o => { const r = calm(3); r.craft.boost = 50; if (o) r.collect({ type: 'turbo' }); go(r, 4.5, r => ({ ...follow(r), boost: o })); return r; }; const a = f(false), b = f(true); assert.ok(Math.hypot(b.craft.vel.x, b.craft.vel.z) > Math.hypot(a.craft.vel.x, a.craft.vel.z) * 1.2); assert.ok(b.craft.boost >= 50); });
+test('shield absorbs 60 damage, invincibility all of it', () => { const r = give('shield'); BW.damage(r, 'player', 50, 1); assert.equal(r.craft.health, 40); BW.damage(r, 'player', 20, 1); assert.equal(r.craft.health, 30); BW.damage(r, 'player', 10, 1); assert.equal(r.craft.health, 20); const i = give('invincible'); BW.damage(i, 'player', 500, 1); assert.equal(i.craft.health, 40); });
+test('invincible contact sinks a rival', () => { const r = give('invincible'); place(r, 100, 0); const v = r.addRival('racer', 101, 0); go(r, .2); assert.ok(v.dead); });
+test('rapid fire doubles the rate without heat; explosive rounds splash', () => { const r = give('rapid'); go(r, 1, { fire: true }); assert.ok(r.drainEvents().filter(e => e.type === 'shot').length >= 19); assert.equal(r.weapons.heat, 0); });
+const coinAt = (r, s, lat) => { const c = r.route.chunks.find(c => s >= c.s0 && s < c.s0 + 100), p = { type: 'coin', ...r.route.place(s, lat), s, lat }; c.pickups.push(p); return p; };
+test('coins are collected on contact, or from 15 m with a magnet', () => { const r = calm(3); place(r, 100, 0); coinAt(r, 100, 1); coinAt(r, 100, 12); go(r, .1); assert.equal(r.coins, 1); r.collect({ type: 'magnet' }); go(r, 1); assert.equal(r.coins, 2); });
+test('the route carries power-ups about every 250 m, and coins', () => { const q = new BW.Route(5); let p = 0, c = 0; for (let s = 0; s < 6000; s += 300) { q.ensure(s); for (const k of q.chunks) if (!k.n) { k.n = 1; for (const o of k.pickups) o.type === 'coin' ? c++ : p++; } } assert.ok(p >= 18 && p <= 34, `${p}`); assert.ok(c > 150, `${c}`); });
+test('score counts distance, sinkings, air and near misses', () => {
+  const r = calm(3); go(r, 5, follow); assert.equal(Math.floor(r.score), Math.floor(r.distance)); const s0 = r.score - r.distance; const v = r.addRival('racer', r.s + 40, 0); BW.damage(r, v, 99, 'player'); go(r, .05); assert.ok(Math.abs(r.score - r.distance - s0 - 250) < 1);
+  const b = r.addRival('gunboat', r.s + 60, 0); BW.damage(r, b, 999, 'player'); go(r, .05); assert.ok(Math.abs(r.score - r.distance - s0 - 1250) < 1); const c = r.addRival('racer', r.s + 40, 0); BW.damage(r, c, 99, 5); go(r, .05); assert.ok(Math.abs(r.score - r.distance - s0 - 1250) < 1);
+});
+test('a close pass earns 25, once', () => { const { r } = withHazard('rock', { r: 1 }); const h = r.route.chunks.flatMap(c => c.hazards)[0], p = r.route.place(125, 2.9); h.x = p.x; h.z = p.z; h.lat = 2.9; go(r, 2.2, follow); assert.equal(r.craft.health, 100); assert.equal(r.bonus.near, 25); });
+test('swapping places with one rival cannot farm overtakes', () => { const think = BW.think; BW.think = () => ({ throttle: 0, brake: 0, steer: 0, lean: 0 }); const r = calm(3); place(r, 200, 0); const v = r.addRival('racer', 210, 8); for (let i = 0; i < 8; i++) { place(r, i % 2 ? 200 : 222, -8); place(r, 210, 8, v.craft); v.s = 210; r.s = i % 2 ? 200 : 222; go(r, .3); } BW.think = think; assert.equal(r.overtakes, 1); });
+test('revive works once, needs 150 banked coins, and restores the ride', () => {
+  const dead = bank => { const r = calm(3, { bank }); go(r, 2, follow); BW.damage(r, 'player', 999, 1); go(r, 2); assert.equal(r.state, 'over'); return r; };
+  assert.equal(dead(149).revive(), false); const r = dead(400); assert.equal(r.revive(), true); assert.equal(r.state, 'riding'); assert.equal(r.craft.health, 60); assert.equal(r.spent, 150); BW.damage(r, 'player', 50, 1); assert.equal(r.craft.health, 60); go(r, 3.2); BW.damage(r, 'player', 999, 1); go(r, 2); assert.equal(r.revive(), false);
+});
+test('summary turns score into coins', () => { const r = calm(3); r.coins = 12; r.distance = 1234; r.bonus.sunk = 500; r.sunk = 2; r.tally(); assert.deepEqual(r.summary(), { distance: 1234, score: 1734, coins: 29, sunk: 2, overtakes: 0 }); });

@@ -15,6 +15,8 @@ export default async ({ page, assert }) => {
   await page.eval(() => { const { game, BW } = __bw, r = game.run; const s = Math.min(r.s + 14, r.route.end - 20), v = r.addRival('racer', s, r.lat + 3); v.craft.health = 1; setTimeout(() => BW.damage(r, v, 99, 'player'), 60); });
   await page.sleep(330); await page.shot('explosion');
   await page.eval(() => __bw.game.run.addRival('gunboat', __bw.game.run.s + 28, -4)); await page.sleep(500); await page.shot('gunboat');
+  await page.eval(() => { const r = __bw.game.run, p = r.route.pathAt(r.s + 30); for (const [i, t] of ['shield', 'magnet', 'rapid'].entries()) r.collect({ type: t }); for (const c of r.route.chunks) if (c.s0 < r.s + 40 && c.s0 + 100 > r.s + 40) ['turbo', 'repair', 'ammo', 'boost'].forEach((type, i) => c.pickups.push({ type, ...r.route.place(r.s + 26 + i * 4, p - 6 + i * 4), s: r.s + 26 + i * 4, lat: p })); });
+  await page.sleep(350); await page.shot('powerups');
   const seen = await page.eval(() => seen); console.log(JSON.stringify(seen));
   for (const k of ['shot', 'burst', 'kick', 'drop-mine', 'launch-rocket', 'explode', 'sunk']) assert.ok(seen[k], `no ${k} happened`);
   /*AUDIO*/

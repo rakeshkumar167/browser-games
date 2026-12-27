@@ -39,6 +39,11 @@
   #marks i{position:absolute;left:0;top:0;font:700 17px/1 "Barlow Semi Condensed";font-style:normal;white-space:nowrap} #marks .bad{color:#fff;background:var(--signal);padding:5px 9px;text-shadow:none}
   #marks .aim{width:26px;height:26px;border:3px solid var(--foam);border-radius:50%;margin-top:42px;opacity:.85}
   @media (max-width:700px),(max-height:480px){#arms{width:150px;left:16px;bottom:16px}#pos{left:16px;top:10px}#pos b{font-size:42px}dl{gap:12px}dt{font-size:13px}dd{font-size:21px}}
+  #coins{position:absolute;right:28px;top:22px;font-size:20px;font-weight:700} #coins b{font:italic 800 34px/1 "Barlow Semi Condensed";color:var(--amber)}
+  #feed{position:absolute;right:28px;top:72px;text-align:right;font-size:19px;font-weight:700} #feed div{animation:out 2.2s forwards;margin-bottom:4px} @keyframes out{70%{opacity:1}100%{opacity:0}}
+  #effects{position:absolute;left:28px;top:104px;display:grid;gap:10px} #effects>div{display:grid;grid-template-columns:34px 130px;column-gap:10px;align-items:center;font-size:17px;font-weight:700} #effects img{width:34px;height:34px;grid-row:span 2} #effects .bar{margin:0}
+  .sum{flex-wrap:wrap;margin:0 0 12px;gap:10px 34px} .sum dd{font-size:42px}
+  @media (max-width:700px),(max-height:480px){#coins{right:16px;top:14px}#coins b{font-size:24px}#feed{right:16px;top:46px;font-size:15px}#effects{left:16px;top:66px}#effects>div{grid-template-columns:26px 90px;font-size:14px}#effects img{width:26px;height:26px}}
 /*CSS*/
 </style>
 </head>
@@ -53,6 +58,8 @@
   <div id="arms"><div class="bar" id="health"><i></i></div><label>Health</label><div class="bar thin" id="heat"><i></i></div><label>Gun heat</label>
     <dl><div><dt>Rockets</dt><dd id="nRocket">3</dd></div><div><dt>Mines</dt><dd id="nMine">2</dd></div><div><dt>Shield</dt><dd id="nShield">Ready</dd></div></dl></div>
   <div id="say"></div><div id="hurt"></div><div id="marks"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="coins"><b id="nCoins">0</b> coins</div><div id="feed"></div>
+  <div id="effects"><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div></div>
   <!--HUD-->
 </div>
 <section id="title" class="screen">
@@ -64,8 +71,9 @@
   <h2>Paused</h2><nav><button id="bResume" class="main">Resume</button><button id="bQuit">End run</button><a href="../index.html">Back to arcade</a></nav>
 </section>
 <section id="results" class="screen" hidden>
-  <h2 id="rDist">0 m</h2><!--RESULTS-->
-  <nav><button id="bAgain" class="main">Ride again</button><!--RESULTS-NAV--><button id="bTitle">Title screen</button><a href="../index.html">Back to arcade</a></nav>
+  <h2 id="rDist">0 m</h2><p id="rBest"></p>
+  <dl class="sum"><div><dt>Score</dt><dd id="rScore">0</dd></div><div><dt>Coins earned</dt><dd id="rCoins">0</dd></div><div><dt>Rivals sunk</dt><dd id="rSunk">0</dd></div><div><dt>Overtakes</dt><dd id="rPass">0</dd></div></dl>
+  <nav><button id="bAgain" class="main">Ride again</button><button id="bRevive" hidden>Keep going for 150 coins</button><button id="bTitle">Title screen</button><a href="../index.html">Back to arcade</a></nav>
 </section>
 <!--UI-->
 <script id="core">
@@ -218,7 +226,7 @@ Object.assign(BW, { ZONES, ZONE_LEN, CHUNK });
 
 BW.Route = class Route {
   constructor(seed, { hazards = true } = {}) {
-    this.withHazards = hazards; this.hazRnd = BW.rng(seed ^ 0x7f4a7c15); this.cutAt = 600 + this.hazRnd() * 400; this.pathEnd = 0;
+    this.withHazards = hazards; this.hazRnd = BW.rng(seed ^ 0x7f4a7c15); this.cutAt = 600 + this.hazRnd() * 400; this.pickRnd = BW.rng(seed ^ 0x2545f491); this.powerAt = 160; this.pathEnd = 0;
     this.seed = seed; this.rnd = BW.rng(seed ^ 0x5bd1e995); this.zoneRnd = BW.rng(seed ^ 0x1234567);
     this.zones = ['ocean']; this.points = []; this.s0 = 0; this.end = 0;
     this.drops = []; this.fallen = 0; this.chunks = [];
@@ -279,7 +287,7 @@ BW.Route = class Route {
     if (this.withHazards) this._hazards(c);
     c.path = BW.clearPath(this, c); while (!c.path) { const i = c.hazards.findLastIndex(h => BLOCKING.has(h.type)); c.hazards.splice(i, 1); c.path = BW.clearPath(this, c); }
     this.pathEnd = c.path[c.path.length - 1];
-    if (this.withHazards) this._pickups?.(c);
+    if (this.withHazards) this._pickups(c);
     this.chunks.push(c);
   }
   _hazards(c) {
@@ -301,6 +309,13 @@ BW.Route = class Route {
       if (c.hazards.some(h => h.type !== 'waterfall' && Math.hypot(h.s - s, h.lat - lat) < h.r + R0 + 5)) continue;
       add(type, s, lat, R0); i++;
     }
+  }
+  _pickups(c) {
+    const r = this.pickRnd, put = (type, s, lat) => c.pickups.push({ type, ...this.place(s, lat), s, lat }), line = s => { const f = clamp((s - c.s0) / STEP, 0, 19.99), i = f | 0; return lerp(c.path[i], c.path[i + 1], f - i); };
+    const row = (s, lat) => { for (let i = 0; i < 6; i++) put('coin', s + i * 4.5, lat === null ? line(s + i * 4.5) : lat); };
+    if (c.shortcut) for (const s of [10, 40, 67]) row(c.s0 + s, c.shortcut.lat);
+    if (c.s0 >= 50 && r() < .75) row(c.s0 + 6 + r() * 60, null);
+    while (this.powerAt < c.s0 + CHUNK) { if (this.powerAt >= c.s0) { const s = clamp(this.powerAt, c.s0 + 3, c.s0 + 97), type = POWER_MIX[r() * POWER_MIX.length | 0], hw = this.at(s).halfWidth; put(type, s, clamp(line(s) + (r() - .5) * 5, -hw + 2, hw - 2)); } this.powerAt += 200 + r() * 100; }
   }
   pathAt(s) {
     const c = this.chunks.find(c => s >= c.s0 && s <= c.s0 + CHUNK); if (!c) return 0;
@@ -339,6 +354,9 @@ BW.Route = class Route {
   }
 };
 
+const POWER_MIX = ['boost', 'boost', 'boost', 'repair', 'repair', 'repair', 'ammo', 'ammo', 'ammo', 'turbo', 'turbo', 'shield', 'shield', 'invincible', 'magnet', 'rapid', 'rapid', 'explosive'];
+/** Seconds each timed power-up lasts. */
+BW.EFFECTS = { turbo: 5, shield: 15, invincible: 6, magnet: 10, rapid: 8, explosive: 8 };
 const BLOCKING = new Set(['rock', 'debris', 'submerged', 'wreck', 'pillar', 'narrow']), HARD = new Set(['rock', 'wreck', 'pillar', 'narrow']);
 const MIX = { ocean: ['rock', 'rock', 'debris', 'submerged', 'wreck', 'ramp'], canyon: ['rock', 'rock', 'submerged', 'narrow', 'debris', 'ramp'], city: ['debris', 'pillar', 'pillar', 'submerged', 'narrow', 'ramp'], port: ['wreck', 'debris', 'debris', 'pillar', 'narrow', 'ramp'] };
 /** Lateral positions every 5 m of a line with gap metres of clear water, or null. Joins the previous chunk's line. */
@@ -453,7 +471,7 @@ BW.stepCraft = (c, input, field, dt) => {
   const h = Math.hypot(fx, fz) || 1, hfx = fx / h, hfz = fz / h, fwd = vel.x * hfx + vel.z * hfz, side = vel.x * -hfz + vel.z * hfx, wetF = wet / 6;
   c.wet = wetF; c.steer = input.steer; c.throttle = input.throttle;
   const jet = depth[4] > -.12 || depth[5] > -.12;
-  c.boosting = !!(input.boost && c.boost > 0 && jet && (input.throttle > 0 || input.freeBoost));
+  c.boosting = !!(input.boost && (c.boost > 0 || input.freeBoost) && jet && input.throttle > 0);
   c.boost = clamp(c.boost + (input.freeBoost ? 0 : c.boosting ? -28 : 2.5) * dt, 0, 100);
   c.drifting = wet > 0 && input.brake > .1 && Math.abs(input.steer) > .3 && fwd > 8;
   const top = stats.topSpeed * (c.boosting ? 1.35 : 1) * (input.speedScale || 1), acc = stats.accel * (c.boosting ? 1.6 : 1);
@@ -501,7 +519,8 @@ BW.stepCraft = (c, input, field, dt) => {
 const WIND = 2.75, START_S = 20, SHIFT = 9000;     // SHIFT is a common multiple of the 250, 40 and 9 m wave tiles
 BW.WIND_DIR = WIND;
 BW.Run = class Run {
-  constructor({ seed = 1, loadout = {}, sandbox = false } = {}) {
+  constructor({ seed = 1, loadout = {}, sandbox = false, bank = 0 } = {}) {
+    Object.assign(this, { bank, spent: 0, revived: false, bonus: { sunk: 0, passed: 0, near: 0, air: 0 } });
     this.seed = seed; this.sandbox = sandbox; this.loadout = loadout; this.rnd = BW.rng(seed ^ 0x9e3779b9);
     this.route = new BW.Route(seed, { hazards: !sandbox }); this.ramps = [];
     this.ground = { height: (x, z) => this.surface(x, z) }; this.swell = new BW.Swell({ seed }); this.wind = 7; this.swell.setWind(this.wind, WIND); this.swell.update(0);
@@ -514,6 +533,54 @@ BW.Run = class Run {
     if (!sandbox) for (const [k, ds, lat] of [['racer', 9, -9], ['gunner', 5, 10], ['rammer', -10, -5], ['miner', -14, 7]]) this.addRival(k, START_S + ds, lat);
   }
   get position() { return 1 + this.rivals.filter(r => !r.dead && r.kind !== 'gunboat' && r.s > this.s).length; }
+  active(type) { return this.effects.some(e => e.type === type); }
+  collect(p) {
+    const c = this.craft, w = this.weapons, sec = BW.EFFECTS[p.type];
+    if (p.type === 'coin') this.coins++;
+    else if (p.type === 'boost') c.boost = Math.min(100, c.boost + 50);
+    else if (p.type === 'repair') c.health = Math.min(100, c.health + 35);
+    else if (p.type === 'ammo') { w.rockets = Math.min(6, w.rockets + 2); w.mines = Math.min(5, w.mines + 1); }
+    if (sec) this.apply(p.type, sec);
+    this.events.push({ type: 'pickup', item: p.type, pos: { ...c.pos } });
+  }
+  apply(type, sec) { this.effects = this.effects.filter(e => e.type !== type); this.effects.push({ type, left: sec, total: sec, pool: 60 }); }
+  /** True when a shield or invincibility takes the hit. */
+  absorb(amount) {
+    if (this.active('invincible')) return true;
+    const e = this.effects.find(e => e.type === 'shield'); if (!e) return false;
+    if (amount <= e.pool) { e.pool -= amount; if (e.pool <= 0) e.left = 0; return true; }
+    const rest = amount - e.pool; e.pool = 0; e.left = 0; this.effects = this.effects.filter(x => x !== e); this.craft.health = Math.max(0, this.craft.health - rest / this.craft.stats.armour); this.events.push({ type: 'hurt', amount: rest });
+    return true;
+  }
+  pickups(dt) {
+    for (const e of this.effects) e.left -= dt; this.effects = this.effects.filter(e => e.left > 1e-6);
+    const c = this.craft, pull = this.active('magnet');
+    for (const k of this.route.chunks) if (k.s0 < this.s + 25 && k.s0 + CHUNK > this.s - 25) for (let i = k.pickups.length - 1; i >= 0; i--) {
+      const p = k.pickups[i]; let dx = c.pos.x - p.x, dz = c.pos.z - p.z, d = Math.hypot(dx, dz);
+      if (pull && p.type === 'coin' && d < 15) { const m = Math.min(d, 45 * dt); p.x += dx / (d || 1) * m; p.z += dz / (d || 1) * m; d -= m; }
+      if (d < 2.3 && c.pos.y - this.field.height(c.pos.x, c.pos.z) < 3.2) { k.pickups.splice(i, 1); this.collect(p); }
+    }
+  }
+  award(kind, points, label) { this.bonus[kind] += points; this.events.push({ type: 'score', points: Math.round(points), label }); }
+  tally() { const b = this.bonus; this.score = this.distance + b.sunk + b.passed + b.near + b.air; }
+  /** Overtakes and close passes. */
+  judge() {
+    for (const v of this.rivals) {
+      if (v.dead || v.kind === 'gunboat') continue; const d = v.s - this.s; v.ahead ??= d > 0;
+      if (v.ahead && d < -3) { v.ahead = false; if (!(this.t - v.passT < 10)) { v.passT = this.t; this.overtakes++; this.award('passed', 50, 'Overtake'); } } else if (!v.ahead && d > 3) { v.ahead = true; }
+    }
+    const c = this.craft;
+    this.route.near(this.s, 14, h => {
+      if (!BLOCKING.has(h.type) || h.passed) return; const gap = Math.hypot(h.x - c.pos.x, h.z - c.pos.z) - h.r - .75; h.gap = Math.min(h.gap ?? 99, gap);
+      if (this.s > h.s + h.r + 1) { h.passed = true; if (h.gap < 1.5 && !(h.touch && 0 in h.touch) && Math.hypot(c.vel.x, c.vel.z) > 12) this.award('near', 25, 'Close pass'); }
+    });
+    this.tally();
+  }
+  revive() {
+    if (this.state !== 'over' || this.revived || this.bank < 150) return false;
+    this.revived = true; this.spent = 150; this.state = 'riding'; this.wreckT = 0; this.offRoute = null; this.righten(this.craft, this.s, this.route.pathAt(this.s)); this.craft.health = 60; this.apply('invincible', 3); this.events.push({ type: 'revive', pos: { ...this.craft.pos } }); return true;
+  }
+  summary() { return { distance: Math.floor(this.distance), score: Math.floor(this.score), coins: this.coins + Math.floor(this.score / 100), sunk: this.sunk, overtakes: this.overtakes }; }
   drainEvents() { return this.events.splice(0); }
   step(input, dt = 1 / 60) {
     if (this.state === 'over') return;
@@ -521,7 +588,7 @@ BW.Run = class Run {
     this.level = BW.difficulty(Math.max(this.distance, this.debugDistance));
     this.craft.stats.topSpeed = this.baseTop * (1 + .25 * this.level.k); this.setWind(this.level.wind, dt);
     if (this.state === 'wrecked') { input = { throttle: 0, brake: 0, steer: .6, lean: 0 }; if ((this.wreckT += dt) >= 1.2) { this.state = 'over'; this.events.push({ type: 'over' }); return; } }
-    this.ride(input, dt); if (this.state === 'riding') this.shoot(input, dt); this.stepRivals(dt); this.collide(dt); this.stepShots(dt);
+    this.ride(input, dt); if (this.state === 'riding') { this.pickups(dt); this.shoot(input, dt); this.judge(); } this.stepRivals(dt); this.collide(dt); this.stepShots(dt);
     if (this.craft.health <= 0) BW.damage(this, 'player', 1, 'impact');
     if (Math.abs(this.craft.pos.z) > SHIFT || Math.abs(this.craft.pos.x) > SHIFT) this.shiftWorld(-Math.trunc(this.craft.pos.x / SHIFT) * SHIFT, -Math.trunc(this.craft.pos.z / SHIFT) * SHIFT);
   }
@@ -561,7 +628,7 @@ BW.Run = class Run {
   ride(input, dt) {
     const c = this.craft, cut = this.route.chunks.find(k => k.shortcut && this.s > k.shortcut.s0 && this.s < k.shortcut.s1 && Math.abs(this.lat - k.shortcut.lat) < 3.8);
     this.inShortcut = !!cut;
-    BW.stepCraft(c, { ...input, speedScale: this.offRoute !== null ? .6 : cut ? 1.15 : 1 }, this.ground, dt); this.hitHazards(c, 'player', this.s);
+    BW.stepCraft(c, { ...input, freeBoost: this.active('turbo'), speedScale: this.offRoute !== null ? .6 : (cut ? 1.15 : 1) * (this.active('turbo') ? 1.3 : 1) }, this.ground, dt); this.hitHazards(c, 'player', this.s);
     const q = this.confine(c, this.s), p = q.p; this.s = q.s; this.lat = q.lat;
     this.distance = Math.max(this.distance, this.s - START_S);
     if (Math.abs(q.lat) > p.halfWidth + 1.5) {
@@ -571,7 +638,7 @@ BW.Run = class Run {
     this.flipped = BW.attitude(c).up < 0 && !c.airborne ? this.flipped + dt : 0;
     this.stuck = q.wall && Math.hypot(c.vel.x, c.vel.z) < 1 ? this.stuck + dt : Math.max(0, this.stuck - dt);
     if (this.flipped > 1.5 || this.stuck > 2) { this.righten(c, this.s); this.flipped = this.stuck = 0; this.events.push({ type: 'righted', pos: { ...c.pos } }); }
-    for (const e of c.events.splice(0)) this.events.push({ ...e, who: 'player', pos: { ...c.pos } });
+    for (const e of c.events.splice(0)) { this.events.push({ ...e, who: 'player', pos: { ...c.pos } }); if (e.type === 'land' && e.airTime > .7 && this.state === 'riding') this.award('air', 20 * (e.airTime - .7), 'Air'); }
   }
   /** Projects a craft onto the route and keeps it inside solid banks. */
   confine(c, hint) {
@@ -594,12 +661,13 @@ BW.Run = class Run {
   }
   /* ---- weapons ---- */
   shoot(i, dt) {
-    const w = this.weapons, c = this.craft, fxs = this.active ? this.active : () => false, rapid = fxs('rapid');
-    for (const k of ['gunT', 'rocketT', 'mineT', 'kickT', 'shieldCd']) w[k] = Math.max(0, w[k] - dt);
+    const w = this.weapons, c = this.craft, fxs = t => this.active(t), rapid = fxs('rapid');
+    w.gunT = Math.max(-dt, w.gunT - dt);      // keeps the remainder, so the rate is exact
+    for (const k of ['rocketT', 'mineT', 'kickT', 'shieldCd']) w[k] = Math.max(0, w[k] - dt);
     this.guard = Math.max(0, this.guard - dt);
     if (w.locked) { if ((w.lockT -= dt) <= 0) { w.locked = false; w.heat = 0; } }
     else if (i.fire) {
-      if (w.gunT <= 0) { w.gunT = rapid ? .05 : .1; this.gun({ id: 'player', craft: c }, 6 * (this.loadout.gunDamage || 1), fxs('explosive') ? 8 : 0); }
+      if (w.gunT <= 1e-9) { w.gunT += rapid ? .05 : .1; this.gun({ id: 'player', craft: c }, 6 * (this.loadout.gunDamage || 1), fxs('explosive') ? 8 : 0); }
       if (!rapid && (w.heat += dt / 3) >= 1) { w.heat = 1; w.locked = true; w.lockT = 1.5; this.events.push({ type: 'overheat' }); }
     } else w.heat = Math.max(0, w.heat - dt / 2);
     if (i.rocket && w.rockets > 0 && w.rocketT <= 0) { w.rockets--; w.rocketT = .7; this.launch({ id: 'player', craft: c }, this.lock(), 60); }
@@ -716,6 +784,7 @@ BW.Run = class Run {
       const A = all[i], B = all[j], a = A.craft, b = B.craft, dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || .01, min = A.r + B.r;
       if (d >= min || Math.abs(a.pos.y - b.pos.y) > 1.4) continue;
       const nx = dx / d, nz = dz / d, over = (min - d) / 2, vn = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz, wa = B.r / min, wb = A.r / min;
+      if (A.player && this.active('invincible')) BW.damage(this, B, 999, 'player');
       a.pos.x -= nx * over; a.pos.z -= nz * over; b.pos.x += nx * over; b.pos.z += nz * over;
       if (vn > 0) { const k = vn * 1.25; a.vel.x -= nx * k * wa; a.vel.z -= nz * k * wa; b.vel.x += nx * k * wb; b.vel.z += nz * k * wb; this.onRam?.(A, B, vn, nx, nz); }
     }
@@ -781,7 +850,7 @@ BW.damage = (run, target, amount, source) => {
   const c = target.craft; if (target.dead) return;
   c.health -= amount;
   if (c.health <= 0) {
-    target.dead = 1e-6; target.attack = null; if (source === 'player') run.sunk++;
+    target.dead = 1e-6; target.attack = null; if (source === 'player') { run.sunk++; run.award('sunk', target.kind === 'gunboat' ? 1000 : 250, target.kind === 'gunboat' ? 'Gunboat sunk' : 'Rival sunk'); }
     run.events.push({ type: 'sunk', id: target.id, kind: target.kind, by: source, pos: { ...c.pos } });
   } else run.events.push({ type: 'hit', id: target.id, by: source, pos: { ...c.pos } });
 };
@@ -1576,6 +1645,40 @@ const scenery = {
 };
 const _mr = new THREE.Matrix4();
 
+/* ---------- Pickups ---------- */
+const coinMesh = new THREE.InstancedMesh(mergeGeometries([tint(new THREE.CylinderGeometry(.46, .46, .1, 24).rotateX(Math.PI / 2), '#ffbe2e'), tint(new THREE.TorusGeometry(.44, .06, 8, 24), '#ffe08a'), tint(at(new THREE.BoxGeometry(.12, .42, .14), 0, 0, 0), '#ffe08a')]), hazy(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .75, roughness: .25, emissive: 0x7a4a00, emissiveIntensity: .55 })), 120);
+coinMesh.frustumCulled = false; scene.add(coinMesh);
+const POWER = { boost: ['Boost', '#ffc145'], repair: ['Repair', '#2ee6a6'], ammo: ['Ammo', '#e9eef0'], turbo: ['Turbo', '#ff5a36'], shield: ['Shield', '#4fd8ff'], invincible: ['Invincible', '#ffd84a'], magnet: ['Magnet', '#ff5c8d'], rapid: ['Rapid fire', '#ff9a3d'], explosive: ['Explosive rounds', '#e2452c'] };
+const powerTex = {};
+function icon(type) {
+  if (powerTex[type]) return powerTex[type];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = POWER[type][1]; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.stroke();
+  g.fillStyle = g.strokeStyle = '#0a1a24'; g.lineCap = g.lineJoin = 'round'; const poly = (...p) => { g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+  if (type === 'repair') { g.fillRect(53, 30, 22, 68); g.fillRect(30, 53, 68, 22); }
+  if (type === 'boost') for (const y of [0, 26]) poly([64, 28 + y], [98, 62 + y], [84, 74 + y], [64, 54 + y], [44, 74 + y], [30, 62 + y]);
+  if (type === 'turbo') poly([72, 22], [36, 72], [60, 72], [52, 106], [92, 54], [68, 54]);
+  if (type === 'ammo') for (const x of [38, 64, 90]) { g.fillRect(x - 8, 56, 16, 40); poly([x - 8, 53], [x, 32], [x + 8, 53]); }
+  if (type === 'shield') { g.beginPath(); g.moveTo(64, 26); g.lineTo(98, 38); g.quadraticCurveTo(98, 84, 64, 104); g.quadraticCurveTo(30, 84, 30, 38); g.fill(); }
+  if (type === 'invincible') poly(...Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 18 : 42; return [64 + Math.cos(a) * r, 66 + Math.sin(a) * r]; }));
+  if (type === 'magnet') { g.lineWidth = 20; g.lineCap = 'butt'; g.beginPath(); g.moveTo(40, 34); g.lineTo(40, 66); g.arc(64, 66, 24, Math.PI, 0, true); g.lineTo(88, 34); g.stroke(); }
+  if (type === 'rapid') for (const [x, y] of [[34, 44], [46, 64], [34, 84]]) g.fillRect(x, y - 6, 54, 12);
+  if (type === 'explosive') poly(...Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r = i % 2 ? 20 : 44; return [64 + Math.cos(a) * r, 64 + Math.sin(a) * r]; }));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return powerTex[type] = { tex: t, url: c.toDataURL() };
+}
+for (const k in POWER) icon(k);
+const powerFloat = new THREE.InstancedMesh(mergeGeometries([tint(new THREE.TorusGeometry(.75, .2, 12, 28).rotateX(Math.PI / 2), '#ffffff'), tint(new THREE.TorusGeometry(.77, .205, 12, 6, .5).rotateX(Math.PI / 2), '#ff5a36')]), softMat, 10); powerFloat.frustumCulled = false; scene.add(powerFloat);
+const powerSprites = Array.from({ length: 10 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false })); s.visible = false; scene.add(s); return s; });
+function drawPickups(run) {
+  let n = 0, m = 0; const T = run.t;
+  for (const k of run.route.chunks) if (k.s0 < run.s + 330) for (const p of k.pickups) {
+    if (p.s < run.s - 15) continue; const y = run.field.height(p.x, p.z);
+    if (p.type === 'coin') { if (n < 120) { _q.setFromAxisAngle(UP, T * 3 + p.s * .3); _m.compose(_p.set(p.x, y + .95, p.z), _q, _s); coinMesh.setMatrixAt(n++, _m); } }
+    else if (m < 10) { _q.setFromUnitVectors(UP, tilt(p.x, p.z)); _m.compose(_p.set(p.x, y + .05, p.z), _q, _s); powerFloat.setMatrixAt(m, _m); const s = powerSprites[m++]; s.visible = true; if (s.material.map !== icon(p.type).tex) { s.material.map = icon(p.type).tex; s.material.needsUpdate = true; } s.position.set(p.x, y + 1.5 + Math.sin(T * 2.5 + p.s) * .12, p.z); s.scale.setScalar(1.75); }
+  }
+  for (let i = m; i < 10; i++) powerSprites[i].visible = false;
+  coinMesh.count = n; powerFloat.count = m; coinMesh.instanceMatrix.needsUpdate = powerFloat.instanceMatrix.needsUpdate = true;
+}
+
 /* ---------- Quality ---------- */
 const LEVELS = [   // auto quality gives up resolution first, then spray, mesh density and simulation size
   { scale: .6, spray: 900, mesh: .2, gpuN: 128 }, { scale: .75, spray: 1200, mesh: .45, gpuN: 128 }, { scale: .75, spray: 1500, mesh: .45, gpuN: 256 },
@@ -1630,9 +1733,9 @@ const autopilot = r => {      // rides the title screen
 };
 const cam = { pos: V3(0, 5, 10), look: V3(0, 0, 0), y: 0, yaw: 0, shake: 0, fov: 62 };
 const game = {
-  mode: 'title', run: null, me: null, acc: 0, look: { ...DEFAULT_LOOK }, demo: null, slow: 1,
+  mode: 'title', save: { coins: 0, best: 0 }, run: null, me: null, acc: 0, look: { ...DEFAULT_LOOK }, demo: null, slow: 1,
   begin(seed, sandbox) {
-    this.me?.dispose(); this.run = new BW.Run({ seed, sandbox }); world = this.run; this.me = new CraftView(this.look); this.acc = 0; this.slow = 1;
+    this.me?.dispose(); this.run = new BW.Run({ seed, sandbox, bank: this.save.coins, /*LOADOUT*/ }); world = this.run; this.me = new CraftView(this.look); this.acc = 0; this.slow = 1;
     const a = BW.attitude(this.run.craft); cam.yaw = a.heading; cam.y = this.run.craft.pos.y; cam.snap = true;
     for (const w of views.values()) w.dispose(); views.clear();
     scenery.clear(); cam.fresh = true;
@@ -1646,7 +1749,10 @@ const game = {
   start(seed = BW.rng(Date.now())() * 1e9 | 0) { input.clear(); this.begin(seed, false); this.show('riding'); },
   pause() { if (this.mode === 'riding') { input.clear(); this.show('paused'); } },
   resume() { if (this.mode === 'paused') { last = performance.now(); this.acc = 0; this.show('riding'); } },
-  finish() { const r = this.run; $('rDist').textContent = `${Math.floor(r.distance).toLocaleString('en-US')} m`; this.slow = 1; /*FINISH*/ this.show('results'); },
+  finish() { const r = this.run; $('rDist').textContent = `${Math.floor(r.distance).toLocaleString('en-US')} m`; this.slow = 1; const m = r.summary(); $('rBest').textContent = m.distance > this.save.best ? 'New best distance' : `Best ${this.save.best.toLocaleString('en-US')} m`;
+    for (const [id, v] of [['rScore', m.score], ['rCoins', m.coins], ['rSunk', m.sunk], ['rPass', m.overtakes]]) $(id).textContent = v.toLocaleString('en-US');
+    $('bRevive').hidden = r.revived || r.bank < 150; /*BANK*/ this.show('results'); },
+  revive() { if (this.run.revive()) { /*PAY*/ this.acc = 0; input.clear(); this.show('riding'); } },
   /*GAME-METHODS*/
   event(e) {
     const me = e.who === 'player';
@@ -1659,7 +1765,7 @@ const game = {
     else if (e.type === 'ram') { fx.sparks(e.pos, 14); fx.splash(e.pos, .6); if (e.player) cam.shake = Math.max(cam.shake, clamp(e.speed / 14, .4, 1.2)); }
     else if (e.type === 'burst') { ocean.stamp(e.pos.x, e.pos.z, 5, .9, -.3); fx.splash(e.pos, 1.2); }
     else if (e.type === 'kick') { cam.shake = Math.max(cam.shake, .3); this.me.kick = e.side; }
-    else if (e.type === 'sunk') { const v = this.run.rivals.find(v => v.id === e.id); fx.explosion(e.pos, e.kind === 'gunboat' ? 1.8 : 1.15); const w = views.get(e.id); fx.scatter(e.pos, v ? v.craft.vel : { x: 0, z: 0 }, e.kind === 'gunboat' ? '#59626a' : v ? LOOKS.paint[rivalLook(v).paint][0] : '#888', 16); if (w?.throwRider && v) w.throwRider(v.craft); if (e.by === 'player') say(e.kind === 'gunboat' ? 'Gunboat sunk' : 'Rival sunk'); }
+    else if (e.type === 'sunk') { const v = this.run.rivals.find(v => v.id === e.id); fx.explosion(e.pos, e.kind === 'gunboat' ? 1.8 : 1.15); const w = views.get(e.id); fx.scatter(e.pos, v ? v.craft.vel : { x: 0, z: 0 }, e.kind === 'gunboat' ? '#59626a' : v ? LOOKS.paint[rivalLook(v).paint][0] : '#888', 16); if (w?.throwRider && v) w.throwRider(v.craft); }
     else if (e.type === 'hurt') { hurtFlash = Math.min(1, hurtFlash + .15 + e.amount / 30); if (e.amount > 6) cam.shake = Math.max(cam.shake, clamp(e.amount / 25, .2, 1)); }
     else if (e.type === 'wreck') { const c = this.run.craft; fx.explosion(e.pos, 1.3); fx.scatter(e.pos, c.vel, LOOKS.paint[this.look.paint][0], 20); this.me.throwRider(c); this.slow = .45; }
     else if (e.type === 'gunboat') say('Gunboat ahead');
@@ -1667,10 +1773,13 @@ const game = {
     else if (e.type === 'over') this.finish();
     else if (e.type === 'crash') { fx.sparks(e.pos, 8); fx.splash(e.pos, .7); if (me) cam.shake = Math.max(cam.shake, clamp(e.speed / 14, .4, 1.3)); }
     else if (e.type === 'break') fx.scatter(e.pos, this.run.craft.vel, '#8a6238', 9);
+    else if (e.type === 'score') { const d = document.createElement('div'); d.textContent = `${e.label} +${e.points}`; $('feed').prepend(d); while ($('feed').children.length > 4) $('feed').lastChild.remove(); setTimeout(() => d.remove(), 2200); }
+    else if (e.type === 'pickup') { if (e.item !== 'coin') { say(POWER[e.item][0]); for (let i = 0; i < 14; i++) fire.add(e.pos.x + rnd(-.8, .8), e.pos.y + rnd(.2, 1.2), e.pos.z + rnd(-.8, .8), rnd(-2, 2), rnd(1, 4), rnd(-2, 2), .5, .3, .4, .9, 1); } else for (let i = 0; i < 4; i++) fire.add(e.pos.x + rnd(-.5, .5), e.pos.y + .8, e.pos.z + rnd(-.5, .5), rnd(-2, 2), rnd(1, 4), rnd(-2, 2), .35, .16, 1.4, 1, .3); }
+    else if (e.type === 'revive') { this.me.dispose(); this.me = new CraftView(this.look); this.me.snap(this.run.craft); cam.snap = true; fx.splash(e.pos, .8); }
     /*EVENTS*/
   }
 };
-$('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.title();
+$('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bRevive').onclick = () => game.revive(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.title();
 
 let envRT = null, envAt = -9; const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
 function light(t) {
@@ -1711,6 +1820,8 @@ function hud() {
     const k = marks[i]; m.hidden = !k; if (!k) return; const p = k[0].craft.pos; _v.set(p.x, p.y + 1.9, p.z).project(camera); const behind = _v.z > 1, x = clamp(behind ? -Math.sign(_v.x || 1) * .93 : _v.x, -.93, .93), y = behind ? -.55 : clamp(_v.y, -.7, .8);
     m.className = k[2]; m.textContent = k[1]; m.style.transform = `translate(${(x * .5 + .5) * innerWidth}px,${(-y * .5 + .5) * innerHeight}px) translate(-50%,-100%)`;
   });
+  $('nCoins').textContent = r.coins;
+  [...$('effects').children].forEach((d, i) => { const f = r.effects[i]; d.hidden = !f; if (!f) return; if (d.dataset.t !== f.type) { d.dataset.t = f.type; d.firstElementChild.src = icon(f.type).url; d.children[1].textContent = POWER[f.type][0]; } d.lastElementChild.firstElementChild.style.transform = `scaleX(${f.left / f.total})`; });
   /*HUD*/
 }
 const IDLE = { throttle: 0, brake: 0, steer: 0, lean: 0, boost: false };
@@ -1734,7 +1845,7 @@ function frame(now) {
   drawRivals(run, game.acc / DT, vdt); drawShots(run, vdt); fx.draw(vdt);
   const guard = run.guard > 0 || run.active?.('shield') || run.active?.('invincible'); bubble.visible = !!guard; if (guard) { bubble.position.copy(g).y += .5; bubble.material.uniforms.uA.value = run.guard > 0 ? 1 : .55; bubble.material.uniforms.uT.value = run.t; bubble.material.uniforms.uC.value.set(run.active?.('invincible') ? '#ffc145' : '#5fe8ff'); }
   if (vdt && run.state === 'riding' && run.craft.health < 35) fx.emit(vdt * (40 - run.craft.health) * .7, () => smoke.add(g.x + rnd(-.2, .2), g.y + .6, g.z + rnd(-.2, .2), run.craft.vel.x * .5, 1, run.craft.vel.z * .5, rnd(.7, 1.4), rnd(.4, .9), .2, .2, .21));
-  waterY.value = run.field.sample(g.x, g.z).base; scenery.update(run.route, run.s, cam.fresh); cam.fresh = false; scenery.animate(run, vdt); facade.emissiveIntensity = Math.max(sky.night, sky.dark * .7) * 1.5; glowMat.color.setScalar(.35 + Math.max(sky.night, sky.dark * .7) * 1.6);
+  waterY.value = run.field.sample(g.x, g.z).base; scenery.update(run.route, run.s, cam.fresh); cam.fresh = false; scenery.animate(run, vdt); drawPickups(run); facade.emissiveIntensity = Math.max(sky.night, sky.dark * .7) * 1.5; glowMat.color.setScalar(.35 + Math.max(sky.night, sky.dark * .7) * 1.6);
   /*DRAW*/
   ocean.update(run.t, vdt, camera, g, run.field, run.swell);
   hurtFlash *= Math.exp(-3 * vdt); sayT = Math.max(0, sayT - vdt); if (game.mode === 'riding') hud();
