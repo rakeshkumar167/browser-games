@@ -50,6 +50,12 @@
   #gList{display:grid;gap:4px;width:min(400px,100%)} #gList button{display:flex;justify-content:space-between;align-items:center;padding:12px 20px} #gList small{font-size:16px;font-weight:500} #gNote{min-height:27px;margin:0} button:disabled{background:rgba(4,20,31,.55);color:#b9c8cf;cursor:default}
   @media (max-height:620px){h1{font-size:52px}h2{font-size:38px}button,a{padding:11px 20px;min-height:44px}.main{font-size:20px}}
   @media (pointer:coarse){.screen .keys{display:none}}
+  #touch{position:fixed;inset:0;z-index:6;pointer-events:none} #touch button,#stick{position:absolute;pointer-events:auto;border-radius:50%;padding:0;text-align:center;background:rgba(4,20,31,.42);border:2px solid rgba(242,247,250,.5);font-size:15px;touch-action:none} #touch button.on{background:var(--signal)}
+  #stick{left:max(26px,env(safe-area-inset-left));bottom:26px;width:132px;height:132px} #stick i{position:absolute;left:38px;top:38px;width:52px;height:52px;border-radius:50%;background:rgba(242,247,250,.75)}
+  #tFire{right:26px;bottom:26px;width:92px;height:92px;font-size:20px} #tRocket{right:128px;bottom:20px;width:66px;height:66px} #tMine{right:118px;bottom:94px;width:62px;height:62px} #tBoost{right:32px;bottom:128px;width:74px;height:74px} #tShield{right:204px;bottom:20px;width:62px;height:62px} #tKick{right:190px;bottom:92px;width:58px;height:58px} #tBrake{left:174px;bottom:26px;width:66px;height:66px}
+  #touch #tPause{left:50%;margin-left:-38px;bottom:20px;width:76px;height:44px;min-height:44px;border-radius:4px}
+  #rotate{display:none;position:absolute;left:0;right:0;top:34%;text-align:center;font-size:16px;text-shadow:0 1px 6px #04141f;animation:out 6s forwards} @media (orientation:portrait){#rotate{display:block}#touch #tPause{bottom:auto;top:96px}#tBrake{left:26px;bottom:176px}#tShield{right:32px;bottom:212px}#tKick{right:112px;bottom:166px}}
+  .touch #arms{left:16px;top:64px;bottom:auto;width:150px} .touch #heat,.touch #heat+label,.touch #health+label{display:none} .touch #speed{right:16px;top:48px;bottom:auto;width:130px} .touch #speed b{font-size:38px} .touch #speed label{display:none} .touch #effects{top:150px} .touch #feed{top:122px} .touch dl{margin-top:6px} .touch #say{top:27%;font-size:24px}
 /*CSS*/
 </style>
 </head>
@@ -89,6 +95,11 @@
 <section id="settings" class="screen" hidden>
   <h2>Settings</h2><nav><button id="sQuality"></button><button id="sSound"></button><button id="sShake"></button><button id="sFlash"></button><button id="sDone" class="main">Done</button><a href="../index.html">Back to arcade</a></nav>
 </section>
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="tFire" data-t="fire">Fire</button><button id="tRocket" data-t="rocket">Rocket</button><button id="tMine" data-t="mine">Mine</button><button id="tBoost" data-t="boost">Boost</button><button id="tShield" data-t="shield">Shield</button><button id="tKick" data-t="kick">Kick</button><button id="tBrake" data-t="brake">Brake</button>
+  <button id="tPause">Pause</button><p id="rotate">Turn your phone sideways for a wider view</p>
+</div>
 <!--UI-->
 <script id="core">
 /* Pure game logic: no DOM, no Three.js. Tested in Node by tests/breakwater. */
@@ -1823,7 +1834,7 @@ const input = {
   has(...k) { return k.some(x => this.keys.has(x)); },
   read() {
     const up = this.has('KeyW', 'ArrowUp'), down = this.has('KeyS', 'ArrowDown'), t = this.touch;
-    return { throttle: up || t.throttle ? 1 : 0, brake: down || t.brake ? 1 : 0, steer: clamp(this.has('KeyD', 'ArrowRight') - this.has('KeyA', 'ArrowLeft') + t.steer, -1, 1), lean: clamp(up - down + t.lean, -1, 1),
+    return { throttle: up || (TOUCH.on && !t.brake) ? 1 : 0, brake: down || t.brake ? 1 : 0, steer: clamp(this.has('KeyD', 'ArrowRight') - this.has('KeyA', 'ArrowLeft') + t.steer, -1, 1), lean: clamp(up - down + t.lean, -1, 1),
       boost: this.has('ShiftLeft', 'ShiftRight') || !!t.boost, fire: this.has('Space') || !!t.fire, rocket: this.has('KeyX') || !!t.rocket, mine: this.has('KeyC') || !!t.mine,
       kick: this.has('KeyQ') ? -1 : this.has('KeyE') ? 1 : t.kick || 0, shield: this.has('KeyF') || !!t.shield };
   },
@@ -1839,6 +1850,19 @@ addEventListener('keydown', e => {
   /*KEYS*/
   if (e.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement)) { if (game.mode === 'title' || game.mode === 'results') game.start(); else if (game.mode === 'paused') game.resume(); }
 });
+const TOUCH = { on: COARSE, stick: null };
+(() => {
+  const st = $('stick'), knob = st.firstElementChild, use = () => { TOUCH.on = true; document.body.classList.add('touch'); if (game.mode === 'riding') $('touch').hidden = false; }; if (COARSE) document.body.classList.add('touch'); addEventListener('touchstart', () => { if (!TOUCH.on) use(); }, { passive: true });
+  const move = e => { const b = st.getBoundingClientRect(), x = clamp((e.clientX - b.left - b.width / 2) / 48, -1, 1), y = clamp((e.clientY - b.top - b.height / 2) / 48, -1, 1), dead = v => Math.abs(v) < .12 ? 0 : v; input.touch.steer = dead(x); input.touch.lean = dead(-y); knob.style.transform = `translate(${x * 38}px,${y * 38}px)`; };
+  const end = e => { if (e.pointerId !== TOUCH.stick) return; TOUCH.stick = null; input.touch.steer = input.touch.lean = 0; knob.style.transform = ''; };
+  st.addEventListener('pointerdown', e => { TOUCH.stick = e.pointerId; st.setPointerCapture(e.pointerId); move(e); }); st.addEventListener('pointermove', e => { if (e.pointerId === TOUCH.stick) move(e); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) st.addEventListener(k, end);
+  for (const b of document.querySelectorAll('#touch [data-t]')) {
+    const k = b.dataset.t, off = () => { b.classList.remove('on'); input.touch[k] = 0; };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); let v = 1; if (k === 'kick') { const r = game.run, h = BW.attitude(r.craft).heading, side = o => (o.craft.pos.x - r.craft.pos.x) * Math.cos(h) + (o.craft.pos.z - r.craft.pos.z) * Math.sin(h), n = r.rivals.filter(o => !o.dead).sort((a, b) => Math.abs(a.s - r.s) + Math.abs(a.lat - r.lat) - Math.abs(b.s - r.s) - Math.abs(b.lat - r.lat))[0]; v = n && side(n) < 0 ? -1 : 1; } input.touch[k] = v; });
+    for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(x, off);
+  }
+  $('tPause').addEventListener('pointerdown', e => { e.preventDefault(); game.pause(); }); addEventListener('contextmenu', e => { if (TOUCH.on) e.preventDefault(); });
+})();
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => { input.clear(); game.pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clear(); game.pause(); } });
@@ -1865,7 +1889,7 @@ const game = {
   },
   show(mode) {
     this.mode = mode; audio.suspend(mode === 'paused'); for (const id of ['title', 'paused', 'results', 'garage', 'settings']) if ($(id)) $(id).hidden = id !== mode;
-    $('tBest').textContent = this.save.best ? `Best ${this.save.best.toLocaleString('en-US')} m` : ''; $('hud').hidden = mode !== 'riding' && mode !== 'paused'; document.activeElement?.blur?.();
+    $('tBest').textContent = this.save.best ? `Best ${this.save.best.toLocaleString('en-US')} m` : ''; $('hud').hidden = mode !== 'riding' && mode !== 'paused'; $('touch').hidden = !(TOUCH.on && mode === 'riding'); document.activeElement?.blur?.();
   },
   title() { this.look = { ...this.save.look }; this.begin(BW.rng(Date.now())() * 1e9 | 0, true); this.show('title'); },
   start(seed = BW.rng(Date.now())() * 1e9 | 0) { input.clear(); this.begin(seed, false); this.show('riding'); },
