@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Breakwater</title>
+</head>
+<body>
+<script id="core">
+/* Pure game logic: no DOM, no Three.js. Tested in Node by tests/breakwater. */
+(() => {
+'use strict';
+const BW = {};
+globalThis.BW = BW;
+
+const TAU = Math.PI * 2, G = 9.81;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+Object.assign(BW, { clamp, lerp, smooth });
+
+BW.rng = seed => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/* ---------- Ocean swell: CPU FFT, shared by physics and rendering ---------- */
+const plans = new Map();
+function fftPlan(N) {
+  let p = plans.get(N);
+  if (!p) {
+    const bits = Math.log2(N), rev = new Uint16Array(N), c = new Float64Array(N / 2), s = new Float64Array(N / 2);
+    for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i >> b & 1) r |= 1 << (bits - 1 - b); rev[i] = r; }
+    for (let i = 0; i < N / 2; i++) { c[i] = Math.cos(TAU * i / N); s[i] = Math.sin(TAU * i / N); }
+    plans.set(N, p = { rev, c, s, tr: new Float64Array(N), ti: new Float64Array(N) });
+  }
+  return p;
+}
+function fftLine(re, im, off, stride, N, p) {
+  const { rev, c, s, tr, ti } = p;
+  for (let i = 0; i < N; i++) { const j = off + rev[i] * stride; tr[i] = re[j]; ti[i] = im[j]; }
+  for (let len = 2; len <= N; len <<= 1) {
+    const half = len >> 1, step = N / len;
+    for (let i = 0; i < N; i += len) for (let k = 0, w = 0; k < half; k++, w += step) {
+      const a = i + k, b = a + half, xr = tr[b] * c[w] - ti[b] * s[w], xi = tr[b] * s[w] + ti[b] * c[w];
+      tr[b] = tr[a] - xr; ti[b] = ti[a] - xi; tr[a] += xr; ti[a] += xi;
+    }
+  }
+  for (let i = 0; i < N; i++) { const j = off + i * stride; re[j] = tr[i]; im[j] = ti[i]; }
+}
+BW.ifft2 = (re, im, N) => {
+  const p = fftPlan(N);
+  for (let z = 0; z < N; z++) fftLine(re, im, z * N, 1, N, p);
+  for (let x = 0; x < N; x++) fftLine(re, im, x, N, N, p);
+};
+
+const FETCH = 1e5;            // metres of open water the wind has acted on
+const LOOP = 200;             // every wave repeats after this many seconds
+BW.LOOP = LOOP;
+/** JONSWAP energy density over the wavenumber plane. */
+BW.spectrum = (kx, kz, wind, dir) => {
+  const k = Math.hypot(kx, kz);
+  if (k < 1e-6 || wind < .1) return 0;
+  const w = Math.sqrt(G * k), alpha = .076 * Math.pow(wind * wind / (FETCH * G), .22);
+  const wp = 22 * Math.cbrt(G * G / (wind * FETCH)), sig = w <= wp ? .07 : .09;
+  const r = Math.exp(-((w - wp) ** 2) / (2 * sig * sig * wp * wp));
+  const S = alpha * G * G / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, r);
+  const cos = (kx * Math.sin(dir) + kz * Math.cos(dir)) / k;   // dir 0 travels toward +Z
+  const spread = (cos > 0 ? .9 * 2 / Math.PI * cos * cos : 0) + .1 / TAU;
+  return S * spread * (G / (2 * w)) / k;
+};
+/** Angular frequency rounded so the whole sea loops every LOOP seconds. */
+BW.omega = k => Math.round(Math.sqrt(G * k) / (TAU / LOOP)) * (TAU / LOOP);
+
+BW.Swell = class Swell {
+  constructor({ N = 64, L = 250, seed = 1 } = {}) {
+    Object.assign(this, { N, L, wind: 0, dir: 0, time: 0 });
+    const n = N * N, r = BW.rng(seed);
+    for (const f of ['h', 'dx', 'dz', 'gr', 'gi', 'h0r', 'h0i', 'w', 'ux', 'uz', 'ar', 'ai', 'br', 'bi']) this[f] = new Float32Array(n);
+    this.kx = new Float64Array(n); this.kz = new Float64Array(n); this.active = [];
+    for (let i = 0; i < n; i++) {
+      const m = Math.sqrt(-2 * Math.log(1 - r())), a = TAU * r();
+      this.gr[i] = m * Math.cos(a) * Math.SQRT1_2; this.gi[i] = m * Math.sin(a) * Math.SQRT1_2;
+      const x = i % N, z = i / N | 0, kx = (x < N / 2 ? x : x - N) * TAU / L, kz = (z < N / 2 ? z : z - N) * TAU / L, k = Math.hypot(kx, kz);
+      if (k > 1e-6 && k <= TAU / 10) {      // this band: wavelengths of 10 m and up
+        this.kx[i] = kx; this.kz[i] = kz; this.ux[i] = kx / k; this.uz[i] = kz / k; this.w[i] = BW.omega(k);
+        this.active.push([i, ((N - z) % N) * N + (N - x) % N]);
+      }
+    }
+  }
+  setWind(speed, dir) {
+    this.wind = speed; this.dir = dir;
+    const dk2 = (TAU / this.L) ** 2;
+    for (const [i] of this.active) {
+      const a = Math.sqrt(BW.spectrum(this.kx[i], this.kz[i], speed, dir) * dk2 / 2);
+      this.h0r[i] = this.gr[i] * a; this.h0i[i] = this.gi[i] * a;
+    }
+  }
+  update(t) {
+    this.time = t = t % LOOP;
+    const { h0r, h0i, ar, ai, br, bi, ux, uz, w, N, h, dx, dz } = this;
+    ar.fill(0); ai.fill(0); br.fill(0); bi.fill(0);
+    for (const [i, j] of this.active) {
+      const c = Math.cos(w[i] * t), s = Math.sin(w[i] * t);
+      const hr = h0r[i] * c + h0i[i] * s + h0r[j] * c - h0i[j] * s;
+      const hi = h0i[i] * c - h0r[i] * s - h0i[j] * c - h0r[j] * s;
+      // displacement = i * k/|k| * h; two real fields share one complex transform
+      ar[i] = hr - hr * ux[i]; ai[i] = hi - hi * ux[i];
+      br[i] = -hi * uz[i]; bi[i] = hr * uz[i];
+    }
+    BW.ifft2(ar, ai, N); BW.ifft2(br, bi, N);
+    for (let i = 0; i < h.length; i++) { h[i] = ar[i]; dx[i] = ai[i] * .9; dz[i] = br[i] * .9; }
+  }
+  _at(x, z) {
+    const { N, h, dx, dz } = this, s = N / this.L;
+    x *= s; z *= s;
+    const xf = Math.floor(x), zf = Math.floor(z), u = x - xf, v = z - zf, m = N - 1;
+    const x0 = xf & m, x1 = xf + 1 & m, z0 = (zf & m) * N, z1 = (zf + 1 & m) * N;
+    const a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v, i = z0 + x0, j = z0 + x1, k = z1 + x0, l = z1 + x1;
+    this.oh = h[i] * a + h[j] * b + h[k] * c + h[l] * d;
+    this.ox = dx[i] * a + dx[j] * b + dx[k] * c + dx[l] * d;
+    this.oz = dz[i] * a + dz[j] * b + dz[k] * c + dz[l] * d;
+  }
+  sample(x, z) { this._at(x, z); return { h: this.oh, dx: this.ox, dz: this.oz }; }
+  /** Surface height at a world point; amp scales the whole wave, sideways motion included. */
+  heightAt(x, z, amp = 1) {
+    let px = x, pz = z;
+    this._at(px, pz);
+    for (let i = 0; i < 3; i++) { px = x - this.ox * amp; pz = z - this.oz * amp; this._at(px, pz); }
+    return this.oh;
+  }
+};
+/*CORE-END*/
+})();
+</script>
+</body>
+</html>
