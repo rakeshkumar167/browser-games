@@ -399,6 +399,62 @@ BW.stepCraft = (c, input, field, dt) => {
     c.airborne = false; c.airTime = 0;
   }
 };
+
+/* ---------- Run: one attempt, advanced only through step() ---------- */
+const WIND = 2.75, START_S = 20, SHIFT = 9000;     // SHIFT is a common multiple of the 250, 40 and 9 m wave tiles
+BW.WIND_DIR = WIND;
+BW.Run = class Run {
+  constructor({ seed = 1, loadout = {}, sandbox = false } = {}) {
+    this.seed = seed; this.sandbox = sandbox; this.loadout = loadout; this.rnd = BW.rng(seed ^ 0x9e3779b9);
+    this.route = new BW.Route(seed); this.swell = new BW.Swell({ seed }); this.wind = 7; this.swell.setWind(this.wind, WIND); this.swell.update(0);
+    this.route.ensure(START_S); this.field = new BW.WaterField(this.route, this.swell); this.field.recentre(START_S, true);
+    const p = this.route.at(START_S);
+    this.craft = BW.makeCraft({ ...BW.BASE_STATS, ...loadout }, p.x, p.z, p.heading); this.craft.pos.y = this.field.height(p.x, p.z) + .1;
+    Object.assign(this, { t: 0, s: START_S, lat: 0, distance: 0, score: 0, coins: 0, state: 'riding', offRoute: null, rivals: [], shots: [], effects: [], events: [], flipped: 0, stuck: 0 });
+  }
+  drainEvents() { return this.events.splice(0); }
+  step(input, dt = 1 / 60) {
+    if (this.state === 'over') return;
+    this.t += dt; this.swell.update(this.t); this.route.ensure(this.s); this.field.recentre(this.s);
+    this.ride(input, dt);
+    if (Math.abs(this.craft.pos.z) > SHIFT || Math.abs(this.craft.pos.x) > SHIFT) this.shiftWorld(-Math.trunc(this.craft.pos.x / SHIFT) * SHIFT, -Math.trunc(this.craft.pos.z / SHIFT) * SHIFT);
+  }
+  ride(input, dt) {
+    const c = this.craft;
+    BW.stepCraft(c, { ...input, speedScale: this.offRoute !== null ? .6 : 1 }, this.field, dt);
+    const q = this.confine(c, this.s), p = q.p; this.s = q.s; this.lat = q.lat;
+    this.distance = Math.max(this.distance, this.s - START_S);
+    if (Math.abs(q.lat) > p.halfWidth + 1.5) {
+      this.offRoute = (this.offRoute ?? 5) - dt;
+      if (this.offRoute <= 0) this.hurt(10 * dt, 'offroute');
+    } else this.offRoute = null;
+    this.flipped = BW.attitude(c).up < 0 && !c.airborne ? this.flipped + dt : 0;
+    this.stuck = q.wall && Math.hypot(c.vel.x, c.vel.z) < 1 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    if (this.flipped > 1.5 || this.stuck > 2) this.righten(c);
+    for (const e of c.events.splice(0)) this.events.push({ ...e, who: 'player', pos: { ...c.pos } });
+  }
+  /** Projects a craft onto the route and keeps it inside solid banks. */
+  confine(c, hint) {
+    const q = this.route.project(c.pos.x, c.pos.z, hint), p = this.route.at(q.s), max = p.halfWidth + p.margin - .6; q.p = p; q.wall = p.bank > .5 && Math.abs(q.lat) > max - .8;
+    if (p.bank > .5 && Math.abs(q.lat) > max) {
+      const side = Math.sign(q.lat), nx = Math.cos(p.heading) * side, nz = Math.sin(p.heading) * side, over = Math.abs(q.lat) - max, into = c.vel.x * nx + c.vel.z * nz;
+      c.pos.x -= nx * over; c.pos.z -= nz * over; q.lat = side * max;
+      if (into > 0) { c.vel.x -= nx * into * 1.25; c.vel.z -= nz * into * 1.25; if (into > 4) this.events.push({ type: 'scrape', pos: { ...c.pos }, speed: into }); }
+    }
+    return q;
+  }
+  righten(c) {
+    const p = this.route.at(this.s); this.flipped = this.stuck = 0;
+    c.pos = { x: p.x, y: this.field.height(p.x, p.z) + .3, z: p.z }; c.vel = { x: Math.sin(p.heading) * 5, y: 0, z: -Math.cos(p.heading) * 5 };
+    c.angVel = { x: 0, y: 0, z: 0 }; c.surf.fill(NaN); BW.setAttitude(c, p.heading); this.events.push({ type: 'righted', pos: { ...c.pos } });
+  }
+  hurt(amount) { this.craft.health = Math.max(0, this.craft.health - amount); }
+  shiftWorld(dx, dz) {
+    this.route.shift(dx, dz); this.field.shift(dx, dz);
+    for (const o of [this.craft, ...this.rivals.map(r => r.craft), ...this.shots]) { o.pos.x += dx; o.pos.z += dz; }
+    this.events.push({ type: 'shift', dx, dz });
+  }
+};
 /*CORE-END*/
 })();
 </script>
