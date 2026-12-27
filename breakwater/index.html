@@ -217,7 +217,8 @@ const ZONE_LEN = 1200, BLEND = 150, CHUNK = 100, STEP = 5;
 Object.assign(BW, { ZONES, ZONE_LEN, CHUNK });
 
 BW.Route = class Route {
-  constructor(seed) {
+  constructor(seed, { hazards = true } = {}) {
+    this.withHazards = hazards; this.hazRnd = BW.rng(seed ^ 0x7f4a7c15); this.cutAt = 600 + this.hazRnd() * 400; this.pathEnd = 0;
     this.seed = seed; this.rnd = BW.rng(seed ^ 0x5bd1e995); this.zoneRnd = BW.rng(seed ^ 0x1234567);
     this.zones = ['ocean']; this.points = []; this.s0 = 0; this.end = 0;
     this.drops = []; this.fallen = 0; this.chunks = [];
@@ -275,8 +276,38 @@ BW.Route = class Route {
       const p = this.at(s), lat = side === 'R' ? p.halfWidth : -p.halfWidth;
       c.buoys.push({ ...this.place(s, lat), side, s });
     }
+    if (this.withHazards) this._hazards(c);
+    c.path = BW.clearPath(this, c); while (!c.path) { const i = c.hazards.findLastIndex(h => BLOCKING.has(h.type)); c.hazards.splice(i, 1); c.path = BW.clearPath(this, c); }
+    this.pathEnd = c.path[c.path.length - 1];
+    if (this.withHazards) this._pickups?.(c);
     this.chunks.push(c);
   }
+  _hazards(c) {
+    const r = this.hazRnd, L = BW.difficulty(c.s0), mid = this.at(c.s0 + 50), fall = this.drops.find(d => d.s >= c.s0 - 40 && d.s < c.s0 + CHUNK);
+    const add = (type, s, lat, rad) => { const h = { type, ...this.place(s, lat), s, lat, r: rad, damage: type === 'debris' ? 10 : type === 'submerged' ? 15 : type === 'ramp' || type === 'waterfall' ? 0 : 1.2, seed: r() }; c.hazards.push(h); return h; };
+    if (fall && fall.s >= c.s0) add('waterfall', fall.s, 0, 0);
+    if (c.s0 < 300) return;
+    if (c.s0 > this.cutAt && !fall && mid.halfWidth > 11) {
+      this.cutAt = c.s0 + 600 + r() * 400; const side = r() < .5 ? -1 : 1, lat = side * (mid.halfWidth - 4.2); c.shortcut = { side, lat, s0: c.s0 + 8, s1: c.s0 + 92 };
+      for (let s = c.s0 + 12; s < c.s0 + CHUNK - 5; s += 16) { const p = this.at(s); c.buoys.push({ ...this.place(s, side * (p.halfWidth - 7.6)), side: 'Y', s }); }
+      add('ramp', c.s0 + 62, lat, 1.8); add(r() < .5 ? 'debris' : 'submerged', c.s0 + 30 + r() * 12, lat + (r() - .5) * 3, .9);
+    }
+    const types = MIX[mid.zone], n = Math.floor(L.hazardsPer100 * (c.shortcut ? 1.4 : 1) + r());
+    for (let i = 0, tries = 0; i < n && tries < 40; tries++) {
+      const type = types[r() * types.length | 0], s = c.s0 + 8 + r() * 84, hw = this.at(s).halfWidth, R0 = { rock: 1.3 + r() * 1.5, debris: .8, submerged: 1.4, wreck: 4, pillar: 1.7, narrow: 4, ramp: 1.8 }[type];
+      const lat = type === 'narrow' ? (r() < .5 ? -1 : 1) * (hw - 1.5) : (r() * 2 - 1) * (hw - R0 - .5);
+      if (fall && s > fall.s - 12 && s < fall.s + 45) continue;
+      if (c.shortcut && Math.sign(lat) === c.shortcut.side && Math.abs(lat) > hw - 9) continue;
+      if (c.hazards.some(h => h.type !== 'waterfall' && Math.hypot(h.s - s, h.lat - lat) < h.r + R0 + 5)) continue;
+      add(type, s, lat, R0); i++;
+    }
+  }
+  pathAt(s) {
+    const c = this.chunks.find(c => s >= c.s0 && s <= c.s0 + CHUNK); if (!c) return 0;
+    const f = (s - c.s0) / STEP, i = Math.min(19, f | 0); return lerp(c.path[i], c.path[i + 1], f - i);
+  }
+  /** Calls f(hazard, chunk) for hazards within reach metres along the route. */
+  near(s, reach, f) { for (const c of this.chunks) if (c.s0 < s + reach && c.s0 + CHUNK > s - reach) for (let i = c.hazards.length - 1; i >= 0; i--) if (Math.abs(c.hazards[i].s - s) < reach) f(c.hazards[i], c); }
   place(s, lat) { const p = this.at(s); return { x: p.x + Math.cos(p.heading) * lat, z: p.z + Math.sin(p.heading) * lat }; }
   _seg(s) {
     const f = clamp((s - this.s0) / STEP, 0, this.points.length - 1.001), i = f | 0;
@@ -306,6 +337,24 @@ BW.Route = class Route {
     for (const p of this.points) { p.x += dx; p.z += dz; }
     for (const c of this.chunks) for (const list of [c.buoys, c.hazards, c.pickups]) for (const o of list) { o.x += dx; o.z += dz; }
   }
+};
+
+const BLOCKING = new Set(['rock', 'debris', 'submerged', 'wreck', 'pillar', 'narrow']), HARD = new Set(['rock', 'wreck', 'pillar', 'narrow']);
+const MIX = { ocean: ['rock', 'rock', 'debris', 'submerged', 'wreck', 'ramp'], canyon: ['rock', 'rock', 'submerged', 'narrow', 'debris', 'ramp'], city: ['debris', 'pillar', 'pillar', 'submerged', 'narrow', 'ramp'], port: ['wreck', 'debris', 'debris', 'pillar', 'narrow', 'ramp'] };
+/** Lateral positions every 5 m of a line with gap metres of clear water, or null. Joins the previous chunk's line. */
+BW.clearPath = (route, c, gap = 6, slope = .35) => {
+  const W = 31, CELL = .5, n = W * 4 + 1, S = CHUNK / STEP + 1, reach = Math.floor(slope * STEP / CELL), lat = i => (i - (n - 1) / 2) * CELL;
+  const cost = [], from = [], solid = c.hazards.filter(h => BLOCKING.has(h.type)); let prev = new Float64Array(n).fill(Infinity); prev[Math.round(route.pathEnd / CELL) + (n - 1) / 2] = 0;
+  for (let j = 0; j < S; j++) {
+    const s = c.s0 + j * STEP, hw = route.at(s).halfWidth - gap / 2 + .4, near = solid.filter(h => Math.abs(h.s - s) < h.r + 2.5), cur = new Float64Array(n).fill(Infinity), src = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      const y = lat(i); if (Math.abs(y) > hw || near.some(h => Math.abs(h.lat - y) < h.r + gap / 2)) continue;
+      const m = j ? reach : 0; for (let k = Math.max(0, i - m); k <= Math.min(n - 1, i + m); k++) { const v = prev[k] + Math.abs(k - i) * .3 + Math.abs(y) * .004; if (v < cur[i]) { cur[i] = v; src[i] = k; } }
+    }
+    from.push(src); prev = cur;
+  }
+  let best = -1; for (let i = 0; i < n; i++) if (prev[i] < Infinity && (best < 0 || prev[i] < prev[best])) best = i;
+  if (best < 0) return null; const out = new Array(S); for (let j = S - 1; j >= 0; j--) { out[j] = lat(best); best = from[j][best]; } return out;
 };
 
 /* ---------- Water field: one height definition for physics and shader ---------- */
@@ -454,7 +503,8 @@ BW.WIND_DIR = WIND;
 BW.Run = class Run {
   constructor({ seed = 1, loadout = {}, sandbox = false } = {}) {
     this.seed = seed; this.sandbox = sandbox; this.loadout = loadout; this.rnd = BW.rng(seed ^ 0x9e3779b9);
-    this.route = new BW.Route(seed); this.swell = new BW.Swell({ seed }); this.wind = 7; this.swell.setWind(this.wind, WIND); this.swell.update(0);
+    this.route = new BW.Route(seed, { hazards: !sandbox }); this.ramps = [];
+    this.ground = { height: (x, z) => this.surface(x, z) }; this.swell = new BW.Swell({ seed }); this.wind = 7; this.swell.setWind(this.wind, WIND); this.swell.update(0);
     this.route.ensure(START_S); this.field = new BW.WaterField(this.route, this.swell); this.field.recentre(START_S, true);
     const p = this.route.at(START_S);
     this.craft = BW.makeCraft({ ...BW.BASE_STATS, ...loadout }, p.x, p.z, p.heading); this.craft.pos.y = this.field.height(p.x, p.z) + .1;
@@ -467,7 +517,7 @@ BW.Run = class Run {
   drainEvents() { return this.events.splice(0); }
   step(input, dt = 1 / 60) {
     if (this.state === 'over') return;
-    this.t += dt; this.swell.update(this.t); this.route.ensure(this.s); this.field.recentre(this.s);
+    this.t += dt; this.swell.update(this.t); this.route.ensure(this.s); this.field.recentre(this.s); this.findRamps();
     this.level = BW.difficulty(Math.max(this.distance, this.debugDistance));
     this.craft.stats.topSpeed = this.baseTop * (1 + .25 * this.level.k); this.setWind(this.level.wind, dt);
     if (this.state === 'wrecked') { input = { throttle: 0, brake: 0, steer: .6, lean: 0 }; if ((this.wreckT += dt) >= 1.2) { this.state = 'over'; this.events.push({ type: 'over' }); return; } }
@@ -475,9 +525,43 @@ BW.Run = class Run {
     if (this.craft.health <= 0) BW.damage(this, 'player', 1, 'impact');
     if (Math.abs(this.craft.pos.z) > SHIFT || Math.abs(this.craft.pos.x) > SHIFT) this.shiftWorld(-Math.trunc(this.craft.pos.x / SHIFT) * SHIFT, -Math.trunc(this.craft.pos.z / SHIFT) * SHIFT);
   }
+  /** Water height, or the deck of a floating ramp. */
+  surface(x, z) {
+    let h = this.field.height(x, z);
+    for (const r of this.ramps) {
+      const dx = x - r.x, dz = z - r.z, along = dx * r.sin - dz * r.cos, side = Math.abs(dx * r.cos + dz * r.sin);
+      if (side < 2.1 && along > -4 && along < 3.2) h = Math.max(h, r.y + (along + 4) / 7.2 * 2.1 - .25);
+    }
+    return h;
+  }
+  findRamps() {
+    this.ramps.length = 0;
+    this.route.near(this.s, 160, h => { if (h.type !== 'ramp') return; const a = h.heading ??= this.route.at(h.s).heading; h.y = this.field.height(h.x, h.z); this.ramps.push({ x: h.x, z: h.z, sin: Math.sin(a), cos: Math.cos(a), y: h.y }); });
+  }
+  /** Contact with rocks, wreckage and debris. who is 'player' or a rival. */
+  hitHazards(c, who, s) {
+    this.route.near(s, 12, (h, chunk) => {
+      if (!BLOCKING.has(h.type)) return;
+      const dx = c.pos.x - h.x, dz = c.pos.z - h.z, d = Math.hypot(dx, dz) || .01, min = h.r + .75; if (d >= min) return;
+      const water = this.field.height(c.pos.x, c.pos.z), above = c.pos.y - water; if (above > (h.type === 'debris' ? .9 : h.type === 'submerged' ? .7 : h.type === 'pillar' ? 99 : h.r * 1.5 + 1)) return;
+      const nx = dx / d, nz = dz / d, into = -(c.vel.x * nx + c.vel.z * nz), mine = who === 'player', k = mine ? 1 : .3, hit = (type, dmg) => { this.events.push({ type: 'crash', hazard: h.type, who: mine ? who : who.id, pos: { ...c.pos }, speed: Math.max(0, into) }); if (dmg) BW.damage(this, who, dmg * k, 'hazard'); };
+      if (h.type === 'debris') { chunk.hazards.splice(chunk.hazards.indexOf(h), 1); c.vel.x *= .8; c.vel.z *= .8; hit('debris', 10); this.events.push({ type: 'break', pos: { x: h.x, y: water, z: h.z } }); return; }
+      const touch = h.touch ||= {}, key = mine ? 0 : who.id, fresh = !(this.t - touch[key] < .8); touch[key] = this.t;
+      if (h.type === 'submerged') { if (fresh) { c.vel.x *= .6; c.vel.z *= .6; c.vel.y += 3; hit('submerged', 15); } return; }
+      c.pos.x += nx * (min - d); c.pos.z += nz * (min - d);
+      if (into > 0) { c.vel.x += nx * into * 1.35; c.vel.z += nz * into * 1.35; if (into > 3 && fresh) hit(h.type, 1.2 * into); }
+    });
+  }
+  blocked(p) { let b = false; this.route.near(this.route.project(p.x, p.z, this.s).s, 10, h => { if (HARD.has(h.type) && Math.hypot(h.x - p.x, h.z - p.z) < h.r) b = true; }); return b; }
+  /** A rival's lane, moved to the clear line when something is in the way. */
+  dodge(v, ahead, lane) {
+    let bad = false; this.route.near(v.s + 28, 34, h => { if (BLOCKING.has(h.type) && h.s > v.s - 2 && (Math.abs(h.lat - lane) < h.r + 2.6 || Math.abs(h.lat - v.lat) < h.r + 2)) bad = true; });
+    if (bad) v.careful = this.t + .6; return v.careful > this.t ? this.route.pathAt(ahead) : lane;
+  }
   ride(input, dt) {
-    const c = this.craft;
-    BW.stepCraft(c, { ...input, speedScale: this.offRoute !== null ? .6 : 1 }, this.field, dt);
+    const c = this.craft, cut = this.route.chunks.find(k => k.shortcut && this.s > k.shortcut.s0 && this.s < k.shortcut.s1 && Math.abs(this.lat - k.shortcut.lat) < 3.8);
+    this.inShortcut = !!cut;
+    BW.stepCraft(c, { ...input, speedScale: this.offRoute !== null ? .6 : cut ? 1.15 : 1 }, this.ground, dt); this.hitHazards(c, 'player', this.s);
     const q = this.confine(c, this.s), p = q.p; this.s = q.s; this.lat = q.lat;
     this.distance = Math.max(this.distance, this.s - START_S);
     if (Math.abs(q.lat) > p.halfWidth + 1.5) {
@@ -607,7 +691,7 @@ BW.Run = class Run {
   stepRivals(dt) {
     for (const v of this.rivals) {
       if (v.dead) { v.dead += dt; v.craft.pos.y -= dt * .7; continue; }
-      const i = v.input = BW.think(v, this, dt), c = v.craft; BW.stepCraft(c, i, this.field, dt);
+      const i = v.input = BW.think(v, this, dt), c = v.craft; BW.stepCraft(c, i, this.ground, dt); this.hitHazards(c, v, v.s);
       const q = this.confine(c, v.s); v.s = q.s; v.lat = q.lat;
       v.flipped = BW.attitude(c).up < 0 && !c.airborne ? v.flipped + dt : 0;
       if (v.flipped > 1 || Math.abs(q.lat) > q.p.halfWidth + 25) { v.flipped = 0; this.righten(c, v.s, clamp(v.lat, -8, 8)); }

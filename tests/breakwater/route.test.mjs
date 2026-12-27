@@ -82,3 +82,29 @@ test('field rebuild is spread over frames without disturbing readers', () => {
   for (let i = 0; i < 12; i++) f.recentre(160);
   assert.equal(f.version, v + 1);
 });
+const blockers = c => c.hazards.filter(h => !['ramp', 'waterfall'].includes(h.type));
+test('200 seeds over 12 km always have a joined, clear 6 m path', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const r = new BW.Route(seed); let last = null;
+    for (let s = 0; s < 12000; s += 300) {
+      r.ensure(s);
+      for (const c of r.chunks) {
+        if (c.checked) continue; c.checked = true; assert.equal(c.path.length, 21);
+        if (last !== null) assert.ok(Math.abs(c.path[0] - last) < 1e-9, `seed ${seed}: path breaks at ${c.s0}`); last = c.path[20];
+        c.path.forEach((lat, i) => {
+          const at = c.s0 + i * 5; assert.ok(Math.abs(lat) <= r.at(at).halfWidth - 2.5); if (i) assert.ok(Math.abs(lat - c.path[i - 1]) <= .35 * 5);
+          for (const h of blockers(c)) if (Math.abs(h.s - at) < h.r) assert.ok(Math.abs(h.lat - lat) >= h.r + 2.99, `seed ${seed} ${h.type} at ${h.s}`);
+        });
+      }
+    }
+  }
+});
+test('no hazards in the first 300 m', () => { for (let seed = 1; seed < 40; seed++) { const r = new BW.Route(seed); r.ensure(0); for (const c of r.chunks) for (const h of c.hazards) assert.ok(h.s >= 300); } });
+test('hazard density rises with distance', () => {
+  const count = from => { let n = 0; for (let seed = 1; seed <= 12; seed++) { const r = new BW.Route(seed); for (let s = 0; s < from + 1500; s += 300) { r.ensure(s); for (const c of r.chunks) if (!c.n && c.s0 >= from && c.s0 < from + 1500) { c.n = 1; n += blockers(c).length; } } } return n / 12 / 15; };
+  const a = count(400), b = count(10000); assert.ok(b > 1.8 * a, `${a} -> ${b} per 100 m`);
+});
+test('every hazard type and shortcuts turn up', () => {
+  const seen = new Set(); let cuts = 0; for (let seed = 1; seed <= 12; seed++) { const r = new BW.Route(seed); for (let s = 0; s < 9000; s += 300) { r.ensure(s); for (const c of r.chunks) { c.hazards.forEach(h => seen.add(h.type)); if (c.shortcut && !c.k) { c.k = 1; cuts++; assert.ok(c.buoys.some(b => b.side === 'Y')); } } } }
+  assert.deepEqual([...seen].sort(), ['debris', 'narrow', 'pillar', 'ramp', 'rock', 'submerged', 'waterfall', 'wreck']); assert.ok(cuts > 60 && cuts < 260, `${cuts}`);
+});

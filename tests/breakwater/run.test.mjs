@@ -31,3 +31,20 @@ test('world shift is invisible to the ride', () => {
   const a = calm(5), b = calm(5); go(a, 3, follow); go(b, 3, follow); b.shiftWorld(0, 9000); go(a, 3, follow); go(b, 3, follow);
   assert.ok(Math.abs(a.distance - b.distance) < .5, `${a.distance} ${b.distance}`); assert.ok(Math.abs(b.craft.pos.z - 9000 - a.craft.pos.z) < .5);
 });
+const withHazard = (type, o = {}) => { const r = calm(3); place(r, 100, 0); const p = r.route.at(100); BW.setAttitude(r.craft, p.heading); r.craft.vel = { x: Math.sin(p.heading) * 20, y: 0, z: -Math.cos(p.heading) * 20 }; const s = 125, q = r.route.place(s, 0), c = r.route.chunks.find(c => s >= c.s0 && s < c.s0 + 100); const h = { type, ...q, s, lat: 0, r: type === 'debris' ? .8 : 2, ...o }; c.hazards.push(h); return { r, h, c }; };
+test('hitting a rock damages once per contact and stops the ski passing through', () => {
+  const { r, h } = withHazard('rock'); let hits = 0; go(r, 2, { throttle: 0 }, r => { hits += r.drainEvents().filter(e => e.type === 'crash').length; assert.ok(Math.hypot(r.craft.pos.x - h.x, r.craft.pos.z - h.z) > 2.2); });
+  assert.equal(hits, 1); assert.ok(r.craft.health < 88 && r.craft.health > 65, `${r.craft.health}`);
+});
+test('debris costs 10 health and breaks', () => { const { r, c } = withHazard('debris'); go(r, 2); assert.ok(Math.abs(r.craft.health - 90) < .01, `${r.craft.health}`); assert.equal(c.hazards.length, 0); });
+test('submerged rocks cost 15 health and can be jumped', () => {
+  const { r } = withHazard('submerged'); go(r, 2); assert.ok(Math.abs(r.craft.health - 85) < .01); const b = withHazard('submerged').r; b.craft.pos.y += 5; b.craft.vel.y = 6; go(b, 1.3); assert.ok(b.craft.health > 90, `${b.craft.health}`);
+});
+test('a ramp throws the ski into the air', () => { const { r } = withHazard('ramp', { r: 1.8 }); let air = 0; go(r, 3, { throttle: 1 }, r => { air = Math.max(air, r.craft.airTime); }); assert.ok(air > .5, `${air}`); });
+test('riding over a waterfall launches the ski and is survivable', () => {
+  let n = 0; for (let seed = 1; seed < 60 && n < 5; seed++) {
+    const q = new BW.Route(seed); q.ensure(1300); if (q.at(1300).zone !== 'canyon') continue; n++; const r = calm(seed); place(r, q.drops[0].s - 90, 0); BW.setAttitude(r.craft, r.route.at(r.s).heading); let air = 0;
+    go(r, 8, follow, r => { air = Math.max(air, r.craft.airTime); }); assert.ok(air > .4, `seed ${seed} air ${air}`); assert.ok(r.craft.health >= 80); assert.ok(r.s > q.drops[0].s + 40);
+  } assert.equal(n, 5);
+});
+test('rivals dodge hazards most of the time', () => { let hits = 0; for (let seed = 1; seed < 6; seed++) go(new BW.Run({ seed }), 45, follow, r => { r.craft.health = 100; hits += r.drainEvents().filter(e => e.type === 'crash' && e.who !== 'player').length; }); assert.ok(hits < 30, `${hits} rival crashes`); });
