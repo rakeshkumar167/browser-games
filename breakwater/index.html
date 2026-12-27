@@ -70,7 +70,7 @@ BW.spectrum = (kx, kz, wind, dir) => {
   const wp = 22 * Math.cbrt(G * G / (wind * FETCH)), sig = w <= wp ? .07 : .09;
   const r = Math.exp(-((w - wp) ** 2) / (2 * sig * sig * wp * wp));
   const S = alpha * G * G / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, r);
-  const cos = (kx * Math.sin(dir) + kz * Math.cos(dir)) / k;   // dir 0 travels toward +Z
+  const cos = (kx * Math.sin(dir) - kz * Math.cos(dir)) / k;   // dir is a heading: 0 travels toward -Z
   const spread = (cos > 0 ? .9 * 2 / Math.PI * cos * cos : 0) + .1 / TAU;
   return S * spread * (G / (2 * w)) / k;
 };
@@ -134,6 +134,161 @@ BW.Swell = class Swell {
     for (let i = 0; i < 3; i++) { px = x - this.ox * amp; pz = z - this.oz * amp; this._at(px, pz); }
     return this.oh;
   }
+};
+
+/* ---------- Route: an endless centreline toward -Z ----------
+   Heading 0 faces -Z; positive headings and lateral offsets are to the rider's right (+X). */
+const ZONES = {
+  ocean:  { hw: 30, wave: 1,   margin: 60, bank: 0, depth: 30 },
+  canyon: { hw: 13, wave: .35, margin: 4,  bank: 1, depth: 4 },
+  city:   { hw: 20, wave: .5,  margin: 6,  bank: 1, depth: 8 },
+  port:   { hw: 18, wave: .45, margin: 6,  bank: 1, depth: 10 }
+};
+const ZONE_LEN = 1200, BLEND = 150, CHUNK = 100, STEP = 5;
+Object.assign(BW, { ZONES, ZONE_LEN, CHUNK });
+
+BW.Route = class Route {
+  constructor(seed) {
+    this.seed = seed; this.rnd = BW.rng(seed ^ 0x5bd1e995); this.zoneRnd = BW.rng(seed ^ 0x1234567);
+    this.zones = ['ocean']; this.points = []; this.s0 = 0; this.end = 0;
+    this.drops = []; this.fallen = 0; this.chunks = [];
+    this.x = 0; this.z = 0; this.turn = { s: 0, len: 150, from: 0, to: 0 };
+    this.shiftX = 0; this.shiftZ = 0;
+  }
+  zoneAt(i) {
+    while (this.zones.length <= i) {
+      const last = this.zones[this.zones.length - 1], opts = Object.keys(ZONES).filter(z => z !== last);
+      this.zones.push(opts[this.zoneRnd() * opts.length | 0]);
+      if (this.zones[this.zones.length - 1] === 'canyon')
+        this.drops.push({ s: (this.zones.length - 1) * ZONE_LEN + 400 + this.zoneRnd() * 450, h: 3 + this.zoneRnd() * 4 });
+    }
+    return this.zones[Math.max(0, i)];
+  }
+  /** Zone properties, blended across each join. */
+  props(s) {
+    const i = Math.max(0, Math.floor(s / ZONE_LEN)), into = s - i * ZONE_LEN, a = ZONES[this.zoneAt(i)];
+    let b = a, t = 0;
+    if (into > ZONE_LEN - BLEND / 2) { b = ZONES[this.zoneAt(i + 1)]; t = .5 * smooth(-BLEND / 2, 0, into - ZONE_LEN); }
+    else if (into < BLEND / 2 && i > 0) { b = ZONES[this.zoneAt(i - 1)]; t = .5 * (1 - smooth(0, BLEND / 2, into)); }
+    return { hw: lerp(a.hw, b.hw, t), wave: lerp(a.wave, b.wave, t), margin: lerp(a.margin, b.margin, t), bank: lerp(a.bank, b.bank, t), depth: lerp(a.depth, b.depth, t) };
+  }
+  baseAt(s) {
+    let y = -this.fallen;
+    for (const d of this.drops) if (s > d.s) y -= d.h * smooth(d.s, d.s + 8, s);
+    return y;
+  }
+  _heading(s) {
+    let t = this.turn;
+    while (s > t.s + t.len) {
+      const to = clamp(t.to + (this.rnd() * 2 - 1) * 1.0, -.8, .8);
+      this.turn = t = { s: t.s + t.len, len: 120 + this.rnd() * 80, from: t.to, to };
+    }
+    return lerp(t.from, t.to, smooth(t.s, t.s + t.len, s));
+  }
+  ensure(s) {
+    while (this.end <= s + 900) {
+      const p = this.props(this.end); p.h = this._heading(this.end);
+      if (this.points.length) {
+        const q = this.points[this.points.length - 1], m = (p.h + q.h) / 2;
+        this.x += Math.sin(m) * STEP; this.z -= Math.cos(m) * STEP;
+      }
+      p.x = this.x; p.z = this.z; this.points.push(p); this.end += STEP;
+      if (this.end % CHUNK === STEP && this.end > CHUNK) this._chunk(this.end - STEP - CHUNK);
+    }
+    const old = Math.floor((s - 400) / STEP) - this.s0 / STEP;
+    if (old > 40) { this.points.splice(0, old); this.s0 += old * STEP; }
+    while (this.chunks.length && this.chunks[0].s0 + CHUNK < s - 300) this.chunks.shift();
+    while (this.drops.length && this.drops[0].s < s - 450) this.fallen += this.drops.shift().h;
+  }
+  _chunk(s0) {
+    const c = { s0, len: CHUNK, buoys: [], hazards: [], pickups: [], shortcut: null };
+    for (let s = s0 + 12.5; s < s0 + CHUNK; s += 25) for (const side of ['L', 'R']) {
+      const p = this.at(s), lat = side === 'R' ? p.halfWidth : -p.halfWidth;
+      c.buoys.push({ ...this.place(s, lat), side, s });
+    }
+    this.chunks.push(c);
+  }
+  place(s, lat) { const p = this.at(s); return { x: p.x + Math.cos(p.heading) * lat, z: p.z + Math.sin(p.heading) * lat }; }
+  _seg(s) {
+    const f = clamp((s - this.s0) / STEP, 0, this.points.length - 1.001), i = f | 0;
+    this.st = f - i; this.sa = this.points[i]; this.sb = this.points[i + 1];
+  }
+  at(s) {
+    this._seg(s); const { sa: a, sb: b, st: t } = this;
+    return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), heading: lerp(a.h, b.h, t), halfWidth: lerp(a.hw, b.hw, t),
+      waveScale: lerp(a.wave, b.wave, t), margin: lerp(a.margin, b.margin, t), bank: lerp(a.bank, b.bank, t),
+      depth: lerp(a.depth, b.depth, t), base: this.baseAt(s), zone: this.zoneAt(Math.floor(s / ZONE_LEN)) };
+  }
+  /** Nearest route distance and lateral offset; hintS should be within ~100 m. */
+  project(x, z, hintS) {
+    let s = hintS, lat = 0;
+    for (let i = 0; i < 8; i++) {
+      this._seg(s); const { sa: a, sb: b, st: t } = this, h = lerp(a.h, b.h, t), sn = Math.sin(h), cs = Math.cos(h);
+      const ex = x - lerp(a.x, b.x, t), ez = z - lerp(a.z, b.z, t), along = ex * sn - ez * cs;
+      lat = ex * cs + ez * sn;
+      if (Math.abs(along) < .01) break;
+      s = clamp(s + clamp(along, -60, 60), this.s0, this.end - STEP);
+    }
+    return { s, lat };
+  }
+  /** Moves the whole world, keeping coordinates small on long runs. */
+  shift(dx, dz) {
+    this.x += dx; this.z += dz;
+    for (const p of this.points) { p.x += dx; p.z += dz; }
+    for (const c of this.chunks) for (const list of [c.buoys, c.hazards, c.pickups]) for (const o of list) { o.x += dx; o.z += dz; }
+  }
+};
+
+/* ---------- Water field: one height definition for physics and shader ---------- */
+const FN = 256, FC = 4;
+BW.WaterField = class WaterField {
+  constructor(route, swell) {
+    Object.assign(this, { route, swell, N: FN, cell: FC, rowsPerCall: 32, version: 0, origin: { x: 0, z: 0 }, s: -1e9 });
+    this.data = new Float32Array(FN * FN * 4); this.back = new Float32Array(FN * FN * 4); this.job = null;
+  }
+  /** Rebuilds around route distance s, a few rows per call; swaps when finished. */
+  recentre(s, now = false) {
+    if (!this.job) {
+      if (!now && Math.abs(s - this.s) < 30) return;
+      const c = this.route.at(s + 300), snap = v => Math.floor((v - FN * FC / 2) / FC) * FC;
+      this.job = { s, x: snap(c.x), z: snap(c.z), row: 0 };
+    }
+    const j = this.job, n = now ? FN : this.rowsPerCall;
+    for (let i = 0; i < n && j.row < FN; i++, j.row++) this._row(j);
+    if (j.row === FN) {
+      [this.data, this.back] = [this.back, this.data];
+      this.origin = { x: j.x, z: j.z }; this.s = j.s; this.job = null; this.version++;
+    }
+  }
+  _row(j) {
+    const r = this.route, z = j.z + j.row * FC, out = this.back;
+    let o = j.row * FN * 4, hint = r.project(r.at(j.s).x, z, clamp(j.s + 300 - (j.row - FN / 2) * FC, r.s0, r.end)).s;
+    for (let i = 0; i < FN; i++, o += 4) {
+      const x = j.x + i * FC; let s = hint, lat = 0;
+      for (let k = 0; k < 3; k++) {
+        r._seg(s); const { sa: a, sb: b, st: t } = r, h = lerp(a.h, b.h, t), sn = Math.sin(h), cs = Math.cos(h);
+        const ex = x - lerp(a.x, b.x, t), ez = z - lerp(a.z, b.z, t);
+        lat = Math.abs(ex * cs + ez * sn); s = clamp(s + clamp(ex * sn - ez * cs, -40, 40), r.s0, r.end - STEP);
+      }
+      hint = s; r._seg(s);
+      const { sa: a, sb: b, st: t } = r, hw = lerp(a.hw, b.hw, t), bank = lerp(a.bank, b.bank, t);
+      const edge = smooth(0, lerp(a.margin, b.margin, t), lat - hw);
+      let foam = 0;
+      for (const d of r.drops) foam = Math.max(foam, smooth(d.s - 3, d.s + 3, s) * (1 - smooth(d.s + 10, d.s + 32, s)));
+      out[o] = r.baseAt(s); out[o + 1] = lerp(a.wave, b.wave, t) * (1 - .9 * edge * bank);
+      out[o + 2] = lerp(a.depth, b.depth, t) * (1 - .8 * edge * bank); out[o + 3] = foam * bank;
+    }
+  }
+  _at(x, z) {
+    const d = this.data, u = clamp((x - this.origin.x) / FC, 0, FN - 1.001), v = clamp((z - this.origin.z) / FC, 0, FN - 1.001);
+    const i = u | 0, j = v | 0, fu = u - i, fv = v - j, o = (j * FN + i) * 4, q = o + FN * 4;
+    const a = (1 - fu) * (1 - fv), b = fu * (1 - fv), c = (1 - fu) * fv, e = fu * fv;
+    this.ob = d[o] * a + d[o + 4] * b + d[q] * c + d[q + 4] * e;
+    this.oa = d[o + 1] * a + d[o + 5] * b + d[q + 1] * c + d[q + 5] * e;
+  }
+  sample(x, z) { this._at(x, z); return { base: this.ob, amp: this.oa }; }
+  height(x, z) { this._at(x, z); return this.ob + this.oa * this.swell.heightAt(x, z, this.oa); }
+  shift(dx, dz) { this.origin.x += dx; this.origin.z += dz; if (this.job) { this.job.x += dx; this.job.z += dz; } }
 };
 /*CORE-END*/
 })();
