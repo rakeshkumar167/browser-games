@@ -1,13 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadCore } from './load-core.mjs';
-const BW = loadCore();
-const DT = 1 / 60, idle = { throttle: 0, brake: 0, steer: 0, lean: 0, boost: false };
-const calm = (seed = 1, o = {}) => new BW.Run({ seed, sandbox: true, ...o });     // sandbox: no rivals, hazards or pickups
-const go = (r, sec, input = {}, each) => { for (let i = 0; i < Math.round(sec / DT); i++) { r.step({ ...idle, ...(typeof input === 'function' ? input(r) : input) }, DT); each?.(r); } return r; };
-const place = (r, s, lat) => { r.route.ensure(s); const p = r.route.place(s, lat); r.craft.pos.x = p.x; r.craft.pos.z = p.z; r.s = s; r.field.recentre(s, true); r.craft.pos.y = r.field.height(p.x, p.z) + .2; };
-// steers along the centreline
-const follow = r => { const h = r.route.at(r.s + 22), a = BW.attitude(r.craft).heading, d = Math.atan2(h.x - r.craft.pos.x, -(h.z - r.craft.pos.z)) - a; return { throttle: 1, steer: BW.clamp(Math.atan2(Math.sin(d), Math.cos(d)) * 2, -1, 1) }; };
+import { BW, DT, idle, go, follow, calm, place } from "./helpers.mjs";
 
 test('riding forward adds distance, and it never decreases', () => {
   const r = calm(); let last = 0;
@@ -38,4 +31,3 @@ test('world shift is invisible to the ride', () => {
   const a = calm(5), b = calm(5); go(a, 3, follow); go(b, 3, follow); b.shiftWorld(0, 9000); go(a, 3, follow); go(b, 3, follow);
   assert.ok(Math.abs(a.distance - b.distance) < .5, `${a.distance} ${b.distance}`); assert.ok(Math.abs(b.craft.pos.z - 9000 - a.craft.pos.z) < .5);
 });
-export { go, follow, place, calm };

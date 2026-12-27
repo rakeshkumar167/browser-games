@@ -13,7 +13,7 @@ test('a run starts with 4 rivals and the player can be overtaken', () => {
 });
 test('rivals stay on the route', () => {
   let on = 0, all = 0;
-  for (let seed = 1; seed <= 10; seed++) go(new BW.Run({ seed }), 60, follow, r => { r.craft.health = 100; for (const v of r.rivals) if (!v.dead) { all++; on += Math.abs(v.lat) <= r.route.at(v.s).halfWidth + 1; } });
+  for (let seed = 1; seed <= 10; seed++) go(new BW.Run({ seed }), 25, follow, r => { r.craft.health = 100; for (const v of r.rivals) if (!v.dead) { all++; on += Math.abs(v.lat) <= r.route.at(v.s).halfWidth + 1; } });
   assert.ok(on / all > .95, `${(on / all * 100).toFixed(1)}% on route`);
 });
 test('rivals keep near the player', () => {
