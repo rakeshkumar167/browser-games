@@ -311,6 +311,94 @@ BW.WaterField = class WaterField {
   height(x, z) { this._at(x, z); return this.ob + this.oa * this.swell.heightAt(x, z, this.oa); }
   shift(dx, dz) { this.origin.x += dx; this.origin.z += dz; if (this.job) { this.job.x += dx; this.job.z += dz; } }
 };
+
+/* ---------- Craft: rigid jet ski. Body axes: -Z forward, +X right, +Y up ---------- */
+BW.BASE_STATS = { topSpeed: 28, accel: 11, handling: 1, armour: 1, mass: 320 };
+const HULL = [[-.42, -1.25], [.42, -1.25], [-.46, 0], [.46, 0], [-.42, 1.15], [.42, 1.15]], KEEL = -.28;
+const GRAV = 11, FLOAT = GRAV / (6 * .2), IP = .8, IR = .28;
+BW.makeCraft = (stats, x, z, heading) => ({
+  pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: -Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, angVel: { x: 0, y: 0, z: 0 },
+  airborne: false, airTime: 0, health: 100, boost: 50, stats: { ...stats }, wet: 1, events: [], boosting: false, drifting: false, steer: 0, throttle: 0,
+  depth: new Float64Array(6), surf: new Float64Array(6).fill(NaN)
+});
+/** Rotates body vector (x,y,z) into the world; result in rx, ry, rz. */
+let rx = 0, ry = 0, rz = 0;
+function rotate(q, x, y, z) {
+  const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
+  rx = x + q.w * tx + q.y * tz - q.z * ty; ry = y + q.w * ty + q.z * tx - q.x * tz; rz = z + q.w * tz + q.x * ty - q.y * tx;
+}
+/** heading (right +), pitch (nose up +), roll (right side down +), up = how upright, -1..1 */
+BW.attitude = c => {
+  const q = c.quat; rotate(q, 0, 0, -1); const heading = Math.atan2(rx, -rz), pitch = Math.asin(clamp(ry, -1, 1));
+  rotate(q, 1, 0, 0); const side = ry; rotate(q, 0, 1, 0);
+  return { heading, pitch, roll: Math.atan2(-side, ry), up: ry };
+};
+BW.setAttitude = (c, heading, pitch = 0, roll = 0) => {
+  const a = -heading / 2, b = pitch / 2, d = -roll / 2, cy = Math.cos(a), sy = Math.sin(a), cx = Math.cos(b), sx = Math.sin(b), cz = Math.cos(d), sz = Math.sin(d);
+  c.quat = { x: cy * sx * cz + sy * cx * sz, y: sy * cx * cz - cy * sx * sz, z: cy * cx * sz - sy * sx * cz, w: cy * cx * cz + sy * sx * sz };
+};
+BW.stepCraft = (c, input, field, dt) => {
+  const { pos, vel, quat: q, angVel: w, stats, depth, surf } = c;
+  let ax = 0, ay = -GRAV, az = 0, tp = 0, ty = 0, tr = 0, wet = 0;
+  rotate(q, 0, 1, 0); const ux = rx, uy = ry, uz = rz;
+  rotate(q, 1, 0, 0); const sx = rx, sy = ry, sz = rz;
+  rotate(q, 0, 0, -1); const fx = rx, fy = ry, fz = rz;
+  for (let i = 0; i < 6; i++) {
+    const hx = HULL[i][0], hz = HULL[i][1]; rotate(q, hx, KEEL, hz);
+    const h = field.height(pos.x + rx, pos.z + rz), d = depth[i] = h - (pos.y + ry), rise = Number.isNaN(surf[i]) ? 0 : clamp((h - surf[i]) / dt, -14, 14); surf[i] = h;
+    if (d <= 0) continue;
+    wet++;
+    const pv = vel.y + (-w.x * hz + w.z * hx) * (uy > 0 ? 1 : -1);       // vertical speed of this hull point
+    const f = Math.max(0, FLOAT * Math.min(d, .9) - clamp(pv - rise, -9, 9) * .95 * Math.min(1, d * 5));
+    ay += f; const lift = f * uy;
+    tp -= hz * lift / IP; tr += hx * lift / IR * .75;
+  }
+  const h = Math.hypot(fx, fz) || 1, hfx = fx / h, hfz = fz / h, fwd = vel.x * hfx + vel.z * hfz, side = vel.x * -hfz + vel.z * hfx, wetF = wet / 6;
+  c.wet = wetF; c.steer = input.steer; c.throttle = input.throttle;
+  const jet = depth[4] > -.12 || depth[5] > -.12;
+  c.boosting = !!(input.boost && c.boost > 0 && jet && (input.throttle > 0 || input.freeBoost));
+  c.boost = clamp(c.boost + (input.freeBoost ? 0 : c.boosting ? -28 : 2.5) * dt, 0, 100);
+  c.drifting = wet > 0 && input.brake > .1 && Math.abs(input.steer) > .3 && fwd > 8;
+  const top = stats.topSpeed * (c.boosting ? 1.35 : 1) * (input.speedScale || 1), acc = stats.accel * (c.boosting ? 1.6 : 1);
+  if (jet && uy > 0) {
+    const f = acc * input.throttle * clamp(1.15 - fwd / top * .15, 0, 1.3); ax += fx * f; ay += fy * f * .5; az += fz * f;
+  }
+  if (wet) {
+    const v = Math.abs(fwd), drag = acc * (fwd / top) * (v / top) + fwd * .06 + Math.sign(fwd) * input.brake * (c.drifting ? 4.5 : 11) * Math.min(1, v), k = Math.min(1, .35 + wetF);
+    ax -= hfx * drag * k; az -= hfz * drag * k;
+    const grip = side * (c.drifting ? .9 : 3.4 * stats.handling) * k; ax += hfz * grip; az -= hfx * grip;
+    const rate = 1.55 * stats.handling * (c.drifting ? 1.35 : 1) * clamp(Math.abs(fwd) / 5, .15, 1) * (1 - .32 * clamp(fwd / 30, 0, 1)) * (fwd < -1 ? -1 : 1);
+    ty += (-input.steer * rate - w.y) * 7 * (jet ? 1 : .4);
+    const lean = input.steer * clamp(fwd / 18, 0, 1) * .55, roll = Math.atan2(-sy, uy);
+    tr += -(lean - roll) * 16 * wetF; tp += (.035 * clamp(fwd / 12, 0, 1) + input.throttle * .02 - fy) * 5 * wetF;
+    w.x *= Math.exp(-3.2 * dt); w.z *= Math.exp(-5 * dt);
+  } else {
+    tp += -input.lean * 5.5 - fy * (input.lean ? 0 : 1.1) ; tr += -input.steer * 3.2 + (input.steer ? 0 : -sy * 3); ty += -input.steer * 1.2;
+    w.x *= Math.exp(-1.6 * dt); w.y *= Math.exp(-1.5 * dt); w.z *= Math.exp(-1.8 * dt);
+  }
+  vel.x += ax * dt; vel.y += ay * dt; vel.z += az * dt;
+  const sp = Math.hypot(vel.x, vel.y, vel.z); if (sp > 55) { const k = 55 / sp; vel.x *= k; vel.y *= k; vel.z *= k; }
+  pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
+  w.x = clamp(w.x + tp * dt, -5, 5); w.y = clamp(w.y + ty * dt, -4, 4); w.z = clamp(w.z + tr * dt, -5, 5);
+  const e = dt / 2, qx = q.x, qy = q.y, qz = q.z, qw = q.w;     // q += q * (w in body axes) / 2
+  q.x += e * (qw * w.x + qy * w.z - qz * w.y); q.y += e * (qw * w.y + qz * w.x - qx * w.z); q.z += e * (qw * w.z + qx * w.y - qy * w.x); q.w -= e * (qx * w.x + qy * w.y + qz * w.z);
+  const n = 1 / Math.hypot(q.x, q.y, q.z, q.w); q.x *= n; q.y *= n; q.z *= n; q.w *= n;
+  if (!wet) {
+    c.airTime += dt;
+    if (!c.airborne && c.airTime > .1) { c.airborne = true; c.events.push({ type: 'launch', speed: sp }); }
+  } else {
+    if (c.airborne) {
+      const s = .8, nx = (field.height(pos.x - s, pos.z) - field.height(pos.x + s, pos.z)) / (2 * s), nz = (field.height(pos.x, pos.z - s) - field.height(pos.x, pos.z + s)) / (2 * s);
+      const dot = (ux * nx + uy + uz * nz) / Math.hypot(nx, 1, nz), quality = clamp(1.12 - Math.acos(clamp(dot, -1, 1)) / 1.05, 0, 1);
+      if (c.airTime > .45) {
+        if (quality > .8) c.boost = Math.min(100, c.boost + 15);
+        else if (quality < .3) { c.health = Math.max(0, c.health - 8 / stats.armour); vel.x *= .7; vel.z *= .7; }
+        c.events.push({ type: 'land', quality, airTime: c.airTime, speed: Math.abs(vel.y) });
+      } else c.events.push({ type: 'land', quality: 1, airTime: c.airTime, speed: Math.abs(vel.y), small: true });
+    }
+    c.airborne = false; c.airTime = 0;
+  }
+};
 /*CORE-END*/
 })();
 </script>
