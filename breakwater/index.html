@@ -1722,6 +1722,55 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+/* ---------- Sound: everything is synthesised ---------- */
+const audio = {
+  ctx: null, voices: new Set(), muted: false, beat: 0, next: 0,
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended' && game.mode !== 'paused') this.ctx.resume(); return; }
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = this.ctx = new A();
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : .8; const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; this.out.connect(lim).connect(c.destination);
+    const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const loop = (type, f, q = .7) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = n; s.loop = true; s.playbackRate.value = rnd(.85, 1.1); b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.out); s.start(); return { f: b.frequency, g: g.gain }; };
+    this.sea = loop('lowpass', 420); this.wind = loop('bandpass', 700, .5); this.jet = loop('bandpass', 1500, .4); this.rain = loop('highpass', 3200);
+    const lp = this.elp = c.createBiquadFilter(), eg = this.eg = c.createGain(), sh = c.createWaveShaper(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 1.2; eg.gain.value = 0; sh.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.4));
+    this.osc = [['sawtooth', 1, .3], ['square', .5, .22], ['sawtooth', 1.507, .13]].map(([t, m, v]) => { const o = c.createOscillator(), g = c.createGain(); o.type = t; o.frequency.value = 60 * m; g.gain.value = v; o.connect(g).connect(sh); o.start(); return [o, m]; }); sh.connect(lp).connect(eg).connect(this.out);
+    this.music = c.createGain(); this.music.gain.value = .16; this.music.connect(this.out); this.next = c.currentTime + .1;
+  },
+  setMuted(m) { this.muted = m; try { localStorage.setItem('arcade-mute', m ? '1' : '0'); } catch { /* storage may be blocked */ } if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ctx.currentTime, .03); const b = $('sSound'); if (b) b.textContent = `Sound: ${m ? 'off' : 'on'}`; },
+  suspend(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); },
+  /** One sound; parts are [kind, start Hz, end Hz, seconds, gain, delay]. kind: an oscillator type, or 'noise' / 'low'. */
+  play(name, { pos = null, gain = 1 } = {}) {
+    const c = this.ctx, parts = SOUNDS[name]; if (!c || !parts || this.muted || c.state !== 'running' || this.voices.size + parts.length > 24) return;
+    const g = c.createGain(); let v = gain; if (pos) { _a.set(pos.x, pos.y, pos.z).sub(camera.position); const d = _a.length(); v *= clamp(14 / (d + 6), 0, 1.1); if (v < .015) return; const p = c.createStereoPanner(); _a.applyQuaternion(_q.copy(camera.quaternion).invert()); p.pan.value = clamp(_a.x / (d + 4), -.85, .85); g.connect(p).connect(this.out); } else g.connect(this.out); g.gain.value = v;
+    for (const [kind, f0, f1, len, vol, wait = 0] of parts) {
+      const t = c.currentTime + wait, e = c.createGain(); let s; e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(vol, t + Math.min(.012, len / 4)); e.gain.exponentialRampToValueAtTime(.0005, t + len);
+      if (kind === 'noise' || kind === 'low') { s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const b = c.createBiquadFilter(); b.type = kind === 'low' ? 'lowpass' : 'bandpass'; b.Q.value = .6; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + len); s.connect(b).connect(e); s.start(t, Math.random()); }
+      else { s = c.createOscillator(); s.type = kind; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len); s.connect(e); s.start(t); }
+      e.connect(g); s.stop(t + len + .02); this.voices.add(s); s.onended = () => { this.voices.delete(s); e.disconnect(); };
+    }
+  },
+  update(run, a) {
+    const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime, k = run.craft, sp = Math.hypot(k.vel.x, k.vel.z), alive = run.state === 'riding' ? 1 : 0, quiet = game.mode === 'riding' ? 1 : .35, set = (p, v, s = .06) => p.setTargetAtTime(v, t, s);
+    const rev = 44 + sp * 2.3 + k.throttle * 16 + (k.airborne ? 55 : 0) + (k.boosting ? 22 : 0); for (const [o, m] of this.osc) set(o.frequency, rev * m, k.airborne ? .12 : .07); set(this.elp.frequency, 260 + sp * 26 + k.throttle * 420 + (k.airborne ? 700 : 0)); set(this.eg.gain, alive * quiet * (.045 + k.throttle * .075));
+    set(this.jet.g, alive * quiet * k.wet * clamp(sp / 28, 0, 1.2) * .11); set(this.wind.g, quiet * clamp(sp / 35, 0, 1.2) ** 2 * .12 + (a.wind || 0) * .012); set(this.wind.f, 480 + sp * 18); set(this.sea.g, .07 + .03 * Math.sin(t * .7) + run.wind * .004); set(this.rain.g, (a.rain || 0) * .07);
+    // light music: slow chords, bass and a plucked line, one step per eighth note
+    const st = 60 / 108 / 2; while (this.next < t + .15) {
+      const b = this.beat++, chord = [[45, 60, 64, 69], [41, 57, 60, 65], [48, 60, 64, 67], [43, 59, 62, 67]][(b >> 4) & 3], hz = n => 440 * 2 ** ((n - 69) / 12), note = (f, len, v, type) => { const o = c.createOscillator(), g = c.createGain(), w = this.next; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.0001, w); g.gain.linearRampToValueAtTime(v, w + (len > 1 ? .4 : .01)); g.gain.exponentialRampToValueAtTime(.0004, w + len); o.connect(g).connect(this.music); o.start(w); o.stop(w + len + .05); };
+      if (b % 16 === 0) for (const n of chord.slice(1)) note(hz(n), st * 17, .16, 'triangle'); if ([0, 3, 6, 10, 12].includes(b % 16)) note(hz(chord[0] - 12), .34, .5, 'triangle'); if (b % 2 === 0 || b % 16 === 7) note(hz(chord[1 + (b * 5 >> 1) % 3] + 12), .3, .1, 'square'); this.next += st;
+    }
+  }
+};
+try { audio.muted = localStorage.getItem('arcade-mute') === '1'; } catch { /* storage may be blocked */ }
+const SOUNDS = {
+  gun: [['noise', 2600, 700, .07, .5], ['square', 210, 80, .05, .22]], enemy: [['noise', 1700, 500, .08, .5], ['square', 150, 70, .05, .2]], hit: [['noise', 4200, 2200, .06, .35], ['triangle', 900, 500, .05, .2]],
+  rocket: [['noise', 700, 2600, .6, .5], ['low', 300, 90, .4, .6]], explode: [['low', 900, 60, 1.3, 1.5], ['noise', 1800, 200, .45, .7], ['sine', 90, 28, .8, 1.1]], mine: [['sine', 520, 380, .12, .3], ['low', 500, 200, .2, .4]],
+  kick: [['low', 700, 120, .16, .9], ['square', 130, 60, .1, .3]], burst: [['sine', 180, 720, .35, .4], ['noise', 900, 3200, .4, .35]], blocked: [['sine', 760, 560, .14, .25]], hurt: [['low', 520, 110, .2, .8]], ram: [['low', 800, 90, .35, 1.1], ['noise', 2300, 600, .18, .5]],
+  crash: [['low', 1000, 80, .45, 1.2], ['noise', 2600, 500, .25, .6]], splash: [['noise', 1300, 380, .55, .55], ['low', 380, 90, .3, .6]], coin: [['square', 988, 988, .06, .09], ['square', 1319, 1319, .16, .09, .06]], power: [['triangle', 523, 523, .1, .3], ['triangle', 659, 659, .1, .3, .08], ['triangle', 1047, 1047, .25, .3, .16]],
+  warn: [['square', 880, 880, .07, .12], ['square', 880, 880, .07, .12, .12]], overheat: [['noise', 5000, 2400, .6, .3]], thunder: [['low', 420, 45, 3.2, 1.6], ['noise', 900, 120, .8, .5]], score: [['triangle', 784, 784, .08, .16], ['triangle', 988, 988, .14, .16, .07]], ui: [['triangle', 620, 700, .06, .2]]
+};
+const EVENT_SOUND = { explode: 'explode', sunk: 'explode', wreck: 'explode', 'launch-rocket': 'rocket', 'drop-mine': 'mine', kick: 'kick', burst: 'burst', blocked: 'blocked', ram: 'ram', crash: 'crash', overheat: 'overheat', warn: 'warn', score: 'score', revive: 'power', righted: 'splash', scrape: 'kick', gunboat: 'warn' };
+for (const ev of ['keydown', 'pointerdown', 'touchend']) addEventListener(ev, () => audio.unlock(), { passive: true });
+
 /* ---------- Input ---------- */
 const input = {
   keys: new Set(), touch: { steer: 0, lean: 0 },
@@ -1739,6 +1788,7 @@ addEventListener('keydown', e => {
   if (game.mode === 'riding') { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); input.keys.add(e.code); }
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') game.mode === 'riding' ? game.pause() : game.mode === 'paused' && game.resume();
+  if (e.code === 'KeyM') audio.setMuted(!audio.muted);
   /*KEYS*/
   if (e.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement)) { if (game.mode === 'title' || game.mode === 'results') game.start(); else if (game.mode === 'paused') game.resume(); }
 });
@@ -1762,7 +1812,7 @@ const game = {
     /*BEGIN*/
   },
   show(mode) {
-    this.mode = mode; for (const id of ['title', 'paused', 'results', 'garage', 'settings']) if ($(id)) $(id).hidden = id !== mode;
+    this.mode = mode; audio.suspend(mode === 'paused'); for (const id of ['title', 'paused', 'results', 'garage', 'settings']) if ($(id)) $(id).hidden = id !== mode;
     $('hud').hidden = mode !== 'riding' && mode !== 'paused'; document.activeElement?.blur?.();
   },
   title() { this.begin(BW.rng(Date.now())() * 1e9 | 0, true); this.show('title'); },
@@ -1776,6 +1826,9 @@ const game = {
   /*GAME-METHODS*/
   event(e) {
     const me = e.who === 'player';
+    if (this.mode !== 'title' || e.type === 'land') {
+      if (EVENT_SOUND[e.type]) audio.play(EVENT_SOUND[e.type], { pos: e.pos }); else if (e.type === 'shot') audio.play(me ? 'gun' : 'enemy', me ? { gain: .5 } : { pos: e.pos }); else if (e.type === 'pickup') audio.play(e.item === 'coin' ? 'coin' : 'power'); else if (e.type === 'hit' && e.by === 'player') audio.play('hit', { gain: .6 }); else if (e.type === 'hurt' && e.amount > 1) audio.play('hurt', { gain: .7 }); else if (e.type === 'land' && !e.small) audio.play('splash', { pos: e.pos, gain: clamp(e.speed / 6 + .3, .2, 1.3) });
+    }
     if (e.type === 'shift') { ocean.shift(e.dx, e.dz); for (const s of systems) s.shift(e.dx, e.dz); for (const b of bits) { b.p.x += e.dx; b.p.z += e.dz; } shotsLive.length = 0; scenery.shift(e.dx, e.dz); for (const v of [cam.pos, cam.look, this.me.p, ...[...views.values()].map(w => w.p)]) { v.x += e.dx; v.z += e.dz; } }
     else if (e.type === 'land') { const p = clamp((e.speed || 0) / 12 + e.airTime * .3, 0, 1.2); if (p > .15) fx.splash(e.pos, p); if (me && !e.small) { this.me.land(e.quality); cam.shake = Math.max(cam.shake, p * .5); } }
     else if (e.type === 'righted') { this.me.snap(this.run.craft); fx.splash(e.pos, .5); cam.snap = true; }
@@ -1815,7 +1868,7 @@ const weather = {
   strike(id) {
     const r = BW.rng(id * 31), v = [], branch = (x, y, w, stop, amp) => { while (y > stop) { const nx = x + (r() - .5) * amp, ny = y - 14 - r() * 18; v.push(x - w, y, 0, x + w, y, 0, nx - w, ny, 0, x + w, y, 0, nx + w, ny, 0, nx - w, ny, 0); if (w > 1 && r() < .22) branch(nx, ny, w * .45, ny - 90, amp * 1.9); x = nx; y = ny; } }; branch(0, 330, 1.5, -5, 34);
     this.bolt.geometry.dispose(); this.bolt.geometry = new THREE.BufferGeometry(); this.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    const a = cam.yaw + (r() - .5) * 1.1, d = 520 + r() * 500; this.bolt.position.set(camera.position.x + Math.sin(a) * d, camera.position.y - 5, camera.position.z - Math.cos(a) * d); this.bolt.rotation.y = -a; /*THUNDER*/
+    const a = cam.yaw + (r() - .5) * 1.1, d = 520 + r() * 500; this.bolt.position.set(camera.position.x + Math.sin(a) * d, camera.position.y - 5, camera.position.z - Math.cos(a) * d); this.bolt.rotation.y = -a; setTimeout(() => audio.play('thunder', { gain: 1.1 - d / 1400 }), 500 + (d - 520) / 500 * 2500);
   },
   update(a, t) {
     if (!this.rain) this.init(); const w = 6 + (a.wind || 0) * 1.5, u = this.rain.material.uniforms, dt = clamp(t - (this.t ?? t), 0, .1); this.t = t; u.uRain.value = a.rain || 0; this.rain.visible = a.rain > .01;
@@ -1830,7 +1883,7 @@ function light(t) {
   skyU.uCloud.value = sky.cloud; skyU.uDark.value = sky.dark; skyU.uFog.value = sky.fog; skyU.uNight.value = sky.night; skyU.uFlash.value = sky.flash; skyU.uTime.value = t;
   const m = Math.max(sky.sunColor.x, .001); sunLight.color.setRGB(1, sky.sunColor.y / m, sky.sunColor.z / m); sunLight.intensity = m * .55;
   skyLight.color.setRGB(sky.zenith.x * .6 + sky.horizon.x * .4, sky.zenith.y * .6 + sky.horizon.y * .4, sky.zenith.z * .6 + sky.horizon.z * .4); skyLight.groundColor.setRGB(sky.zenith.x * .3, sky.zenith.y * .5 + .01, sky.zenith.z * .5 + .01); skyLight.intensity = 1.6 + sky.flash * 6;
-  weather.update(a, t);
+  weather.update(a, t); audio.update(game.run, a);
   const key = Math.floor(t / 10) + a.timeOfDay * 40 | 0;
   if (key !== envAt) { envAt = key; envScene.add(dome); const n = pmrem.fromScene(envScene, 0, .1, 10); scene.add(dome); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
 }
@@ -1897,7 +1950,7 @@ function frame(now) {
 }
 /*BOOT*/
 quality.set('auto'); game.title(); requestAnimationFrame(frame);
-if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, fx, settings, sky, scenery, snapCamera() { cam.snap = cam.fresh = true; }, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
+if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, audio, fx, settings, sky, scenery, snapCamera() { cam.snap = cam.fresh = true; }, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
   weather, demoWeather(tod, type) { const W = { clear: [.32, 0, .00022, 0, 0], fog: [.6, .28, .0068, 0, 0], storm: [1, .8, .0015, 1, 4] }[type]; game.demoSky = game.demo = null; const f = BW.atmosphere; BW.atmosphere = (t, s, q) => ({ ...f(t, s, q), timeOfDay: tod, cloud: W[0], dark: W[1], fog: W[2], rain: W[3], wind: W[4], flash: type === 'storm' ? Math.max(0, Math.sin(t * 2)) ** 8 * .8 : 0, strike: type === 'storm' ? 1 + Math.floor(t / 3) : 0 }); return () => { BW.atmosphere = f; }; },
   demo(tod, wind) { game.demo = tod === null ? null : { timeOfDay: tod, cloud: wind > 15 ? .9 : .35, dark: wind > 15 ? .7 : 0 }; world.wind = wind; world.swell.setWind(wind, BW.WIND_DIR); },
   shiftWorld(dx, dz) { world.shiftWorld(dx, dz); for (const e of world.drainEvents()) game.event(e); } };
