@@ -160,3 +160,10 @@ simulation size. It never changes physics.
 
 ## Left to the builder
 Exact tuning numbers, model shapes, shader details, colours, music, and internal code structure.
+
+## Tuning and measurements (2026-12-28)
+
+- Run length, 14 simulated runs each: beginner 50-152 s (median 86 s); skilled with upgrades 172-467 s (median about 5 min). Not yet checked with real players. Rival damage is tuned in `arm()` and collision damage in `onRam()`.
+- Rivals do about 60% of the player's weapon damage.
+- Frame rate at 1080p on the MacBook (Radeon 555X), night storm in the city, 40 s each: high 49 fps, medium 60, low 60, auto 58.
+- Ten-minute soak: median frame time 16.6-16.7 ms, 17.6 km, one world shift, no memory growth. Real phones not measured.

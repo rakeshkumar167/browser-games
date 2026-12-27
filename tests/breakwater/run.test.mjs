@@ -88,3 +88,16 @@ test('storms flash, and reduced flash caps it at 0.25', () => { let a = 0, b = 0
 test('wind in a run never changes faster than 0.3 m/s per second', () => { const r = calm(2); let p = r.wind; go(r, 200, {}, r => { assert.ok(Math.abs(r.wind - p) <= .3 / 60 + 1e-9); p = r.wind; }); });
 test('storm wind adds up to 4 m/s', () => { let m = 0; for (let t = 0; t < 1500; t++) m = Math.max(m, BW.atmosphere(t, 4).wind); for (let s = 5; s < 12; s++) for (let t = 0; t < 1500; t++) m = Math.max(m, BW.atmosphere(t, s).wind); assert.equal(m, 4); });
 test('a wreck ends power-ups', () => { const r = give('magnet'); BW.damage(r, 'player', 999, 1); assert.equal(r.effects.length, 0); });
+/* ---- found in review ---- */
+test('a miner attacking as the player is wrecked does not throw', () => {
+  const r = calm(3); place(r, 100, 0); const v = r.addRival('miner', 130, 0); v.attack = { type: 'mine', warn: 0, t: .1 }; r.state = 'wrecked'; assert.doesNotThrow(() => go(r, .1));
+});
+test('a bad landing does no harm while invincible or shielded', () => {
+  for (const t of [null, 'invincible', 'shield']) { const r = calm(3); place(r, 100, 0); const h = r.route.at(100).heading; r.craft.pos.y += 4; r.craft.vel = { x: Math.sin(h) * 15, y: 0, z: -Math.cos(h) * 15 }; BW.setAttitude(r.craft, h, -1.3, 0); r.craft.health = 5; if (t) r.collect({ type: t }); go(r, 1.6); t ? assert.equal(r.craft.health, 5, t) : assert.notEqual(r.state, 'riding'); }
+});
+test('driving into a bank at a steep angle is freed within 3 s', () => {
+  for (const deg of [60, 75, 90]) {
+    let seed = 1; for (; ; seed++) { const q = new BW.Route(seed); q.ensure(1800); if (q.at(1800).zone === 'canyon') break; }
+    const r = calm(seed); r.route.ensure(1800); const p = r.route.at(1800); place(r, 1800, p.halfWidth + p.margin - .7); BW.setAttitude(r.craft, p.heading + deg * Math.PI / 180); let n = 0; go(r, 3, { throttle: 1 }, r => { n += r.drainEvents().filter(e => e.type === 'righted').length; }); assert.ok(n >= 1, `${deg} degrees`);
+  }
+});

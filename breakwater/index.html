@@ -53,10 +53,9 @@
   #touch{position:fixed;inset:0;z-index:6;pointer-events:none} #touch button,#stick{position:absolute;pointer-events:auto;border-radius:50%;padding:0;text-align:center;background:rgba(4,20,31,.42);border:2px solid rgba(242,247,250,.5);font-size:15px;touch-action:none} #touch button.on{background:var(--signal)}
   #stick{left:max(26px,env(safe-area-inset-left));bottom:26px;width:132px;height:132px} #stick i{position:absolute;left:38px;top:38px;width:52px;height:52px;border-radius:50%;background:rgba(242,247,250,.75)}
   #tFire{right:26px;bottom:26px;width:92px;height:92px;font-size:20px} #tRocket{right:128px;bottom:20px;width:66px;height:66px} #tMine{right:118px;bottom:94px;width:62px;height:62px} #tBoost{right:32px;bottom:128px;width:74px;height:74px} #tShield{right:204px;bottom:20px;width:62px;height:62px} #tKick{right:190px;bottom:92px;width:58px;height:58px} #tBrake{left:174px;bottom:26px;width:66px;height:66px}
-  #touch #tPause{left:50%;margin-left:-38px;bottom:20px;width:76px;height:44px;min-height:44px;border-radius:4px}
-  #rotate{display:none;position:absolute;left:0;right:0;top:34%;text-align:center;font-size:16px;text-shadow:0 1px 6px #04141f;animation:out 6s forwards} @media (orientation:portrait){#rotate{display:block}#touch #tPause{bottom:auto;top:96px}#tBrake{left:26px;bottom:176px}#tShield{right:32px;bottom:212px}#tKick{right:112px;bottom:166px}}
+  #touch #tPause,#touch #tMute{left:50%;margin-left:-80px;bottom:20px;width:76px;height:44px;min-height:44px;border-radius:4px} #touch #tMute{margin-left:4px}
+  #rotate{display:none;position:absolute;left:0;right:0;top:34%;text-align:center;font-size:16px;text-shadow:0 1px 6px #04141f;animation:out 6s forwards} @media (orientation:portrait){#rotate{display:block}#touch #tPause,#touch #tMute{bottom:auto;top:96px}#tBrake{left:26px;bottom:176px}#tShield{right:32px;bottom:212px}#tKick{right:112px;bottom:166px}}
   .touch #arms{left:16px;top:64px;bottom:auto;width:150px} .touch #heat,.touch #heat+label,.touch #health+label{display:none} .touch #speed{right:16px;top:48px;bottom:auto;width:130px} .touch #speed b{font-size:38px} .touch #speed label{display:none} .touch #effects{top:150px} .touch #feed{top:122px} .touch dl{margin-top:6px} .touch #say{top:27%;font-size:24px}
-/*CSS*/
 </style>
 </head>
 <body>
@@ -72,7 +71,6 @@
   <div id="say"></div><div id="hurt"></div><div id="marks"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="coins"><b id="nCoins">0</b> coins</div><div id="feed"></div>
   <div id="effects"><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div><div hidden><img alt=""><span></span><div class="bar thin"><i></i></div></div></div>
-  <!--HUD-->
 </div>
 <section id="title" class="screen">
   <h1>Breakwater</h1><p>Stay between the buoys. Ride as far as you can.</p>
@@ -98,9 +96,8 @@
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
   <button id="tFire" data-t="fire">Fire</button><button id="tRocket" data-t="rocket">Rocket</button><button id="tMine" data-t="mine">Mine</button><button id="tBoost" data-t="boost">Boost</button><button id="tShield" data-t="shield">Shield</button><button id="tKick" data-t="kick">Kick</button><button id="tBrake" data-t="brake">Brake</button>
-  <button id="tPause">Pause</button><p id="rotate">Turn your phone sideways for a wider view</p>
+  <button id="tPause">Pause</button><button id="tMute">Mute</button><p id="rotate">Turn your phone sideways for a wider view</p>
 </div>
-<!--UI-->
 <script id="core">
 /* Pure game logic: no DOM, no Three.js. Tested in Node by tests/breakwater. */
 (() => {
@@ -532,7 +529,7 @@ BW.stepCraft = (c, input, field, dt) => {
       const dot = (ux * nx + uy + uz * nz) / Math.hypot(nx, 1, nz), quality = clamp(1.12 - Math.acos(clamp(dot, -1, 1)) / 1.05, 0, 1);
       if (c.airTime > .45) {
         if (quality > .8) c.boost = Math.min(100, c.boost + 15);
-        else if (quality < .3) { c.health = Math.max(0, c.health - 8 / stats.armour); vel.x *= .7; vel.z *= .7; }
+        else if (quality < .3 && !input.guarded) { c.health = Math.max(0, c.health - 8 / stats.armour); vel.x *= .7; vel.z *= .7; }
         c.events.push({ type: 'land', quality, airTime: c.airTime, speed: Math.abs(vel.y) });
       } else c.events.push({ type: 'land', quality: 1, airTime: c.airTime, speed: Math.abs(vel.y), small: true });
     }
@@ -653,7 +650,7 @@ BW.Run = class Run {
   ride(input, dt) {
     const c = this.craft, cut = this.route.chunks.find(k => k.shortcut && this.s > k.shortcut.s0 && this.s < k.shortcut.s1 && Math.abs(this.lat - k.shortcut.lat) < 3.8);
     this.inShortcut = !!cut;
-    BW.stepCraft(c, { ...input, freeBoost: this.active('turbo'), speedScale: this.offRoute !== null ? .6 : (cut ? 1.15 : 1) * (this.active('turbo') ? 1.3 : 1) }, this.ground, dt); this.hitHazards(c, 'player', this.s);
+    BW.stepCraft(c, { ...input, guarded: this.guard > 0 || this.active('invincible') || this.active('shield'), freeBoost: this.active('turbo'), speedScale: this.offRoute !== null ? .6 : (cut ? 1.15 : 1) * (this.active('turbo') ? 1.3 : 1) }, this.ground, dt); this.hitHazards(c, 'player', this.s);
     const q = this.confine(c, this.s), p = q.p; this.s = q.s; this.lat = q.lat;
     this.distance = Math.max(this.distance, this.s - START_S);
     if (Math.abs(q.lat) > p.halfWidth + 1.5) {
@@ -661,7 +658,7 @@ BW.Run = class Run {
       if (this.offRoute <= 0) BW.damage(this, 'player', 10 * dt * this.craft.stats.armour, 'route');
     } else this.offRoute = null;
     this.flipped = BW.attitude(c).up < 0 && !c.airborne ? this.flipped + dt : 0;
-    this.stuck = q.wall && Math.hypot(c.vel.x, c.vel.z) < 1 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    this.stuck = q.wall && c.vel.x * Math.sin(p.heading) - c.vel.z * Math.cos(p.heading) < 3 ? this.stuck + dt : Math.max(0, this.stuck - dt);
     if (this.flipped > 1.5 || this.stuck > 2) { this.righten(c, this.s); this.flipped = this.stuck = 0; this.events.push({ type: 'righted', pos: { ...c.pos } }); }
     for (const e of c.events.splice(0)) { this.events.push({ ...e, who: 'player', pos: { ...c.pos } }); if (e.type === 'land' && e.airTime > .7 && this.state === 'riding') this.award('air', 20 * (e.airTime - .7), 'Air'); }
   }
@@ -765,7 +762,7 @@ BW.Run = class Run {
       const to = { x: me.pos.x + off(), y: me.pos.y + (hit ? .5 : -.2), z: me.pos.z + off() };
       this.events.push({ type: 'shot', who: v.id, pos: { ...v.craft.pos }, to, hit }); if (hit) BW.damage(this, 'player', 2.2, v.id);
     }
-    if (i.mine) { v.attack.type === 'mine' && (v.attack.t = 0); this.dropMine(v.id, v.craft, 28); v.attack = null; v.cd = 5 + this.rnd() * 4; }
+    if (i.mine) { this.dropMine(v.id, v.craft, 28); v.attack = null; v.cd = 5 + this.rnd() * 4; }
     if (i.rocket) { this.launch(v, 'player', 32); v.attack = null; v.cd = 3.5 + this.rnd() * 2; }
   }
   onRam(A, B, vn, nx, nz) {
@@ -932,7 +929,6 @@ BW.loadout = save => {
   const k = BW.SHOP.skis[save.look.ski], u = save.up, b = BW.BASE_STATS, e = 1 + .04 * u.engine;
   return { ...b, topSpeed: b.topSpeed * (k.speed || 1) * e, accel: b.accel * (k.accel || 1) * e, handling: (k.handling || 1) * (1 + .06 * u.handling), armour: (k.armour || 1) * (1 + .08 * u.armour), gunDamage: 1 + .08 * u.weapons };
 };
-/*CORE-END*/
 })();
 </script>
 <script type="importmap">
@@ -1426,7 +1422,6 @@ class CraftView {
   throwRider(c) { const g = this.rider.group; g.removeFromParent(); scene.add(g); this.thrown = { t: 0, pos: V3(c.pos.x, c.pos.y + .5, c.pos.z), vel: V3(c.vel.x * .8, 7, c.vel.z * .8) }; }
   dispose() { this.group.removeFromParent(); this.rider.group.removeFromParent(); this.rider.group.traverse(o => o.geometry?.dispose()); }
 }
-/*MODELS*/
 /* ---------- Spray, wakes and buoys ---------- */
 const sunLight = new THREE.DirectionalLight(0xffffff, 1), skyLight = new THREE.HemisphereLight(0xffffff, 0x0a3040, 1);
 scene.add(sunLight, sunLight.target, skyLight);
@@ -1601,7 +1596,6 @@ function drawBuoys(run, lampPower) {
   lamps.count = n; for (const m of [buoys, lamps]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
 }
 const _col = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
-/*FX*/
 /* ---------- Scenery: built per route chunk, disposed behind ---------- */
 const landMat = hazy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }), 1.1), glowMat = hazy(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
 const facade = (() => {
@@ -1795,7 +1789,7 @@ const audio = {
     this.osc = [['sawtooth', 1, .3], ['square', .5, .22], ['sawtooth', 1.507, .13]].map(([t, m, v]) => { const o = c.createOscillator(), g = c.createGain(); o.type = t; o.frequency.value = 60 * m; g.gain.value = v; o.connect(g).connect(sh); o.start(); return [o, m]; }); sh.connect(lp).connect(eg).connect(this.out);
     this.music = c.createGain(); this.music.gain.value = .16; this.music.connect(this.out); this.next = c.currentTime + .1;
   },
-  setMuted(m) { this.muted = m; try { localStorage.setItem('arcade-mute', m ? '1' : '0'); } catch { /* storage may be blocked */ } if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ctx.currentTime, .03); const b = $('sSound'); if (b) b.textContent = `Sound: ${m ? 'off' : 'on'}`; },
+  setMuted(m) { this.muted = m; try { localStorage.setItem('arcade-mute', m ? '1' : '0'); } catch { /* storage may be blocked */ } if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ctx.currentTime, .03); $('tMute').textContent = m ? 'Unmute' : 'Mute'; const b = $('sSound'); if (b) b.textContent = `Sound: ${m ? 'off' : 'on'}`; },
   suspend(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); },
   /** One sound; parts are [kind, start Hz, end Hz, seconds, gain, delay]. kind: an oscillator type, or 'noise' / 'low'. */
   play(name, { pos = null, gain = 1 } = {}) {
@@ -1820,6 +1814,7 @@ const audio = {
   }
 };
 try { audio.muted = localStorage.getItem('arcade-mute') === '1'; } catch { /* storage may be blocked */ }
+$('tMute').textContent = audio.muted ? 'Unmute' : 'Mute';
 const SOUNDS = {
   gun: [['noise', 2600, 700, .07, .5], ['square', 210, 80, .05, .22]], enemy: [['noise', 1700, 500, .08, .5], ['square', 150, 70, .05, .2]], hit: [['noise', 4200, 2200, .06, .35], ['triangle', 900, 500, .05, .2]],
   rocket: [['noise', 700, 2600, .6, .5], ['low', 300, 90, .4, .6]], explode: [['low', 900, 60, 1.3, 1.5], ['noise', 1800, 200, .45, .7], ['sine', 90, 28, .8, 1.1]], mine: [['sine', 520, 380, .12, .3], ['low', 500, 200, .2, .4]],
@@ -1836,7 +1831,7 @@ const input = {
   has(...k) { return k.some(x => this.keys.has(x)); },
   read() {
     const up = this.has('KeyW', 'ArrowUp'), down = this.has('KeyS', 'ArrowDown'), t = this.touch;
-    return { throttle: up || (TOUCH.on && !t.brake) ? 1 : 0, brake: down || t.brake ? 1 : 0, steer: clamp(this.has('KeyD', 'ArrowRight') - this.has('KeyA', 'ArrowLeft') + t.steer, -1, 1), lean: clamp(up - down + t.lean, -1, 1),
+    return { throttle: up || (TOUCH.on && !t.brake && !down) ? 1 : 0, brake: down || t.brake ? 1 : 0, steer: clamp(this.has('KeyD', 'ArrowRight') - this.has('KeyA', 'ArrowLeft') + t.steer, -1, 1), lean: clamp(up - down + t.lean, -1, 1),
       boost: this.has('ShiftLeft', 'ShiftRight') || !!t.boost, fire: this.has('Space') || !!t.fire, rocket: this.has('KeyX') || !!t.rocket, mine: this.has('KeyC') || !!t.mine,
       kick: this.has('KeyQ') ? -1 : this.has('KeyE') ? 1 : t.kick || 0, shield: this.has('KeyF') || !!t.shield };
   },
@@ -1848,8 +1843,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') game.mode === 'riding' ? game.pause() : game.mode === 'paused' && game.resume();
   if (e.code === 'KeyM') audio.setMuted(!audio.muted);
-  if (e.code === 'Escape' && (game.mode === 'garage' || game.mode === 'settings')) game.show('title');
-  /*KEYS*/
+  if (e.code === 'Escape' && (game.mode === 'garage' || game.mode === 'settings')) { preview({}); game.show('title'); }
   if (e.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement)) { if (game.mode === 'title' || game.mode === 'results') game.start(); else if (game.mode === 'paused') game.resume(); }
 });
 const TOUCH = { on: COARSE, stick: null };
@@ -1863,11 +1857,12 @@ const TOUCH = { on: COARSE, stick: null };
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); let v = 1; if (k === 'kick') { const r = game.run, h = BW.attitude(r.craft).heading, side = o => (o.craft.pos.x - r.craft.pos.x) * Math.cos(h) + (o.craft.pos.z - r.craft.pos.z) * Math.sin(h), n = r.rivals.filter(o => !o.dead).sort((a, b) => Math.abs(a.s - r.s) + Math.abs(a.lat - r.lat) - Math.abs(b.s - r.s) - Math.abs(b.lat - r.lat))[0]; v = n && side(n) < 0 ? -1 : 1; } input.touch[k] = v; });
     for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(x, off);
   }
+  $('tMute').addEventListener('pointerdown', e => { e.preventDefault(); audio.setMuted(!audio.muted); });
   $('tPause').addEventListener('pointerdown', e => { e.preventDefault(); game.pause(); }); addEventListener('contextmenu', e => { if (TOUCH.on) e.preventDefault(); });
 })();
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => { input.clear(); game.pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clear(); game.pause(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clear(); game.pause(); } audio.suspend(document.hidden || game.mode === 'paused'); });
 
 /* ---------- Game ---------- */
 const autopilot = r => {      // rides the title screen
@@ -1887,7 +1882,6 @@ const game = {
     const a = BW.attitude(this.run.craft); cam.yaw = a.heading; cam.y = this.run.craft.pos.y; cam.snap = true;
     for (const w of views.values()) w.dispose(); views.clear();
     scenery.clear(); cam.fresh = true;
-    /*BEGIN*/
   },
   show(mode) {
     this.mode = mode; audio.suspend(mode === 'paused'); for (const id of ['title', 'paused', 'results', 'garage', 'settings']) if ($(id)) $(id).hidden = id !== mode;
@@ -1899,18 +1893,19 @@ const game = {
   resume() { if (this.mode === 'paused') { last = performance.now(); this.acc = 0; this.show('riding'); } },
   finish() { const r = this.run; $('rDist').textContent = `${Math.floor(r.distance).toLocaleString('en-US')} m`; this.slow = 1; const m = r.summary(); $('rBest').textContent = m.distance > this.save.best ? 'New best distance' : `Best ${this.save.best.toLocaleString('en-US')} m`;
     for (const [id, v] of [['rScore', m.score], ['rCoins', m.coins], ['rSunk', m.sunk], ['rPass', m.overtakes]]) $(id).textContent = v.toLocaleString('en-US');
-    this.bank(true); r.bank = this.save.coins; if (m.distance > this.save.best) this.save.best = m.distance; this.persist(); $('bRevive').hidden = r.state !== 'over' || r.revived || r.bank < 150;  this.show('results'); },
+    this.settle(); r.bank = this.save.coins; $('bRevive').hidden = r.state !== 'over' || r.revived || r.bank < 150; r.state = 'over'; if ($('bRevive').hidden) r.revived = true;  this.show('results'); },
   revive() { if (this.run.revive()) { this.save.coins -= this.run.spent; this.persist(); this.acc = 0; input.clear(); this.show('riding'); } },
   persist() { store.set(JSON.stringify(this.save)); },
+  /** Everything earned, for any way a run can end. */
+  settle() { const r = this.run; if (r.sandbox) return; this.bank(true); this.save.best = Math.max(this.save.best, Math.floor(r.distance)); this.persist(); },
   /** Moves coins earned so far into the save; the score bonus is added when a run ends. */
   bank(ended) { const r = this.run; if (r.sandbox) return; const total = r.coins + (ended ? Math.floor(r.score / 100) : 0), d = total - this.banked; if (d > 0) { this.banked = total; this.save.coins += d; this.persist(); } },
-  /*GAME-METHODS*/
   event(e) {
     const me = e.who === 'player';
     if (this.mode !== 'title' || e.type === 'land') {
       if (EVENT_SOUND[e.type]) audio.play(EVENT_SOUND[e.type], { pos: e.pos }); else if (e.type === 'shot') audio.play(me ? 'gun' : 'enemy', me ? { gain: .5 } : { pos: e.pos }); else if (e.type === 'pickup') audio.play(e.item === 'coin' ? 'coin' : 'power'); else if (e.type === 'hit' && e.by === 'player') audio.play('hit', { gain: .6 }); else if (e.type === 'hurt' && e.amount > 1) audio.play('hurt', { gain: .7 }); else if (e.type === 'land' && !e.small) audio.play('splash', { pos: e.pos, gain: clamp(e.speed / 6 + .3, .2, 1.3) });
     }
-    if (e.type === 'shift') { ocean.shift(e.dx, e.dz); for (const s of systems) s.shift(e.dx, e.dz); for (const b of bits) { b.p.x += e.dx; b.p.z += e.dz; } shotsLive.length = 0; scenery.shift(e.dx, e.dz); for (const v of [cam.pos, cam.look, this.me.p, ...[...views.values()].map(w => w.p)]) { v.x += e.dx; v.z += e.dz; } }
+    if (e.type === 'shift') { ocean.shift(e.dx, e.dz); for (const s of systems) s.shift(e.dx, e.dz); for (const b of bits) { b.p.x += e.dx; b.p.z += e.dz; } shotsLive.length = 0; scenery.shift(e.dx, e.dz); const crafts = [this.me, ...views.values()]; for (const v of [cam.pos, cam.look, ...crafts.map(w => w.p), ...crafts.filter(w => w.thrown).map(w => w.thrown.pos)]) { v.x += e.dx; v.z += e.dz; } }
     else if (e.type === 'land') { const p = clamp((e.speed || 0) / 12 + e.airTime * .3, 0, 1.2); if (p > .15) fx.splash(e.pos, p); if (me && !e.small) { this.me.land(e.quality); cam.shake = Math.max(cam.shake, p * .5); } }
     else if (e.type === 'righted') { this.me.snap(this.run.craft); fx.splash(e.pos, .5); cam.snap = true; }
     else if (e.type === 'scrape') { cam.shake = Math.max(cam.shake, .4); fx.spray(e.pos, { x: 0, y: 3, z: 0 }, 12); }
@@ -1930,7 +1925,6 @@ const game = {
     else if (e.type === 'score') { const d = document.createElement('div'); d.textContent = `${e.label} +${e.points}`; $('feed').prepend(d); while ($('feed').children.length > 4) $('feed').lastChild.remove(); setTimeout(() => d.remove(), 2200); }
     else if (e.type === 'pickup') { if (e.item !== 'coin') { say(POWER[e.item][0]); for (let i = 0; i < 14; i++) fire.add(e.pos.x + rnd(-.8, .8), e.pos.y + rnd(.2, 1.2), e.pos.z + rnd(-.8, .8), rnd(-2, 2), rnd(1, 4), rnd(-2, 2), .5, .3, .4, .9, 1); } else for (let i = 0; i < 4; i++) fire.add(e.pos.x + rnd(-.5, .5), e.pos.y + .8, e.pos.z + rnd(-.5, .5), rnd(-2, 2), rnd(1, 4), rnd(-2, 2), .35, .16, 1.4, 1, .3); }
     else if (e.type === 'revive') { this.me.dispose(); this.me = new CraftView(this.look); this.me.snap(this.run.craft); cam.snap = true; fx.splash(e.pos, .8); }
-    /*EVENTS*/
   }
 };
 $('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bRevive').onclick = () => game.revive(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.finish();
@@ -1998,7 +1992,6 @@ function hud() {
   });
   $('nCoins').textContent = r.coins;
   [...$('effects').children].forEach((d, i) => { const f = r.effects[i]; d.hidden = !f; if (!f) return; if (d.dataset.t !== f.type) { d.dataset.t = f.type; d.firstElementChild.src = icon(f.type).url; d.children[1].textContent = POWER[f.type][0]; } d.lastElementChild.firstElementChild.style.transform = `scaleX(${f.left / f.total})`; });
-  /*HUD*/
 }
 const IDLE = { throttle: 0, brake: 0, steer: 0, lean: 0, boost: false };
 let hurtFlash = 0, sayT = 0; const _v = V3(0, 0, 0);
@@ -2011,7 +2004,7 @@ function frame(now) {
   const run = game.run;
   if (moving) {
     quality.watch(real); game.acc += dt * game.slow;
-    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); /*PRE-STEP*/ run.step(run.sandbox ? autopilot(run) : game.mode === 'riding' ? input.read() : IDLE, DT); for (const e of run.drainEvents()) game.event(e); }
+    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); run.step(run.sandbox ? autopilot(run) : game.mode === 'riding' ? input.read() : IDLE, DT); for (const e of run.drainEvents()) game.event(e); }
     fx.time += dt * game.slow; for (const s of systems) s.u.uNow.value = fx.time;
   }
   const vdt = moving ? dt * game.slow : 0;
@@ -2025,7 +2018,6 @@ function frame(now) {
   if (vdt && run.state === 'riding' && run.craft.health < 35) fx.emit(vdt * (40 - run.craft.health) * .7, () => smoke.add(g.x + rnd(-.2, .2), g.y + .6, g.z + rnd(-.2, .2), run.craft.vel.x * .5, 1, run.craft.vel.z * .5, rnd(.7, 1.4), rnd(.4, .9), .2, .2, .21));
   const h = BW.attitude(run.craft); ocean.u.uLamp.value.set(g.x, g.y + .6, g.z); ocean.u.uLampDir.value.set(Math.sin(h.heading), -.1, -Math.cos(h.heading)).normalize(); ocean.u.uLampOn.value = clamp(sky.night * 1.1 + sky.dark * .3 - .2, 0, 1) * .55;
   waterY.value = run.field.sample(g.x, g.z).base; scenery.update(run.route, run.s, cam.fresh); cam.fresh = false; scenery.animate(run, vdt); drawPickups(run); facade.emissiveIntensity = Math.max(sky.night, sky.dark * .7) * 1.5; glowMat.color.setScalar(.35 + Math.max(sky.night, sky.dark * .7) * 1.6);
-  /*DRAW*/
   ocean.update(run.t, vdt, camera, g, run.field, run.swell);
   hurtFlash *= Math.exp(-3 * vdt); sayT = Math.max(0, sayT - vdt); if (game.mode === 'riding') hud();
   renderer.info.reset(); renderer.render(scene, camera);
@@ -2052,15 +2044,13 @@ function drawSettings() { $('sQuality').textContent = `Graphics: ${settings.qual
 $('bSettings').onclick = () => { game.show('settings'); drawSettings(); };
 $('sQuality').onclick = () => { const q = ['auto', 'low', 'medium', 'high']; settings.quality = q[(q.indexOf(settings.quality) + 1) % 4]; quality.set(settings.quality); game.persist(); drawSettings(); };
 $('sSound').onclick = () => audio.setMuted(!audio.muted); $('sShake').onclick = () => { settings.shake = !settings.shake; game.persist(); drawSettings(); }; $('sFlash').onclick = () => { settings.flash = !settings.flash; game.persist(); drawSettings(); };
-addEventListener('pagehide', () => game.bank());
-let lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; game.bank(); game.pause(); fail('The graphics stopped', 'Your browser reset its graphics. Your coins are saved. Reload to ride again.'); });
-/*BOOT*/
+addEventListener('pagehide', () => game.settle());
+let lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; game.settle(); game.pause(); fail('The graphics stopped', 'Your browser reset its graphics. Your coins are saved. Reload to ride again.'); });
 quality.set(settings.quality); game.title(); requestAnimationFrame(frame);
 if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, audio, fx, settings, sky, scenery, snapCamera() { cam.snap = cam.fresh = true; }, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
   weather, demoWeather(tod, type) { const W = { clear: [.32, 0, .00022, 0, 0], fog: [.6, .28, .0068, 0, 0], storm: [1, .8, .0015, 1, 4] }[type]; game.demoSky = game.demo = null; const f = BW.atmosphere; BW.atmosphere = (t, s, q) => ({ ...f(t, s, q), timeOfDay: tod, cloud: W[0], dark: W[1], fog: W[2], rain: W[3], wind: W[4], flash: type === 'storm' ? Math.max(0, Math.sin(t * 2)) ** 8 * .8 : 0, strike: type === 'storm' ? 1 + Math.floor(t / 3) : 0 }); return () => { BW.atmosphere = f; }; },
   demo(tod, wind) { game.demo = tod === null ? null : { timeOfDay: tod, cloud: wind > 15 ? .9 : .35, dark: wind > 15 ? .7 : 0 }; world.wind = wind; world.swell.setWind(wind, BW.WIND_DIR); },
   shiftWorld(dx, dz) { world.shiftWorld(dx, dz); for (const e of world.drainEvents()) game.event(e); } };
-/*MODULE*/
 </script>
 </body>
 </html>
