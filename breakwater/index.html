@@ -18,10 +18,11 @@
   button,a{font:700 18px/1 "Barlow Semi Condensed",system-ui,sans-serif;color:var(--ink);background:rgba(4,20,31,.55);border:0;padding:15px 24px;min-height:48px;cursor:pointer;text-decoration:none;text-align:left}
   button:hover,a:hover{background:rgba(4,20,31,.8)} button:focus-visible,a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   .main{background:var(--signal);color:#fff;font-size:24px} .main:hover{background:#ff7352}
-  .screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,64px);gap:14px;overflow:auto;
+  .screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;padding:clamp(20px,5vw,64px);gap:14px;overflow:auto;
     background:linear-gradient(75deg,rgba(4,20,31,.82),rgba(4,20,31,.25) 45%,transparent 70%)}
   h1{font:italic 800 clamp(52px,11vw,132px)/.86 "Barlow Semi Condensed",system-ui,sans-serif;margin:0;letter-spacing:-.02em}
   h2{font:italic 800 clamp(38px,6vw,68px)/.9 "Barlow Semi Condensed",system-ui,sans-serif;margin:0}
+  .screen>:first-child{margin-top:auto} #fail h1{font-size:clamp(40px,6vw,72px)}
   .screen p{margin:0 0 10px;font-size:20px;max-width:34ch;line-height:1.35}
   nav{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:min(280px,100%)}
   #hud{position:fixed;inset:0;z-index:5;pointer-events:none;text-shadow:0 1px 6px rgba(2,12,20,.75);font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -44,6 +45,11 @@
   #effects{position:absolute;left:28px;top:104px;display:grid;gap:10px} #effects>div{display:grid;grid-template-columns:34px 130px;column-gap:10px;align-items:center;font-size:17px;font-weight:700} #effects img{width:34px;height:34px;grid-row:span 2} #effects .bar{margin:0}
   .sum{flex-wrap:wrap;margin:0 0 12px;gap:10px 34px} .sum dd{font-size:42px}
   @media (max-width:700px),(max-height:480px){#coins{right:16px;top:14px}#coins b{font-size:24px}#feed{right:16px;top:46px;font-size:15px}#effects{left:16px;top:66px}#effects>div{grid-template-columns:26px 90px;font-size:14px}#effects img{width:26px;height:26px}}
+  .screen .keys{font-size:16px;opacity:.85;max-width:52ch;margin-top:8px} #tBest{font-weight:700;margin:0} #tBest:empty{display:none}
+  #gCoins{color:var(--amber);font-size:24px} #gTabs{display:flex;flex-wrap:wrap;gap:4px} #gTabs button{padding:10px 16px;min-height:44px} [aria-pressed=true]{background:var(--ink)!important;color:var(--deep)}
+  #gList{display:grid;gap:4px;width:min(400px,100%)} #gList button{display:flex;justify-content:space-between;align-items:center;padding:12px 20px} #gList small{font-size:16px;font-weight:500} #gNote{min-height:27px;margin:0} button:disabled{background:rgba(4,20,31,.55);color:#b9c8cf;cursor:default}
+  @media (max-height:620px){h1{font-size:52px}h2{font-size:38px}button,a{padding:11px 20px;min-height:44px}.main{font-size:20px}}
+  @media (pointer:coarse){.screen .keys{display:none}}
 /*CSS*/
 </style>
 </head>
@@ -64,8 +70,9 @@
 </div>
 <section id="title" class="screen">
   <h1>Breakwater</h1><p>Stay between the buoys. Ride as far as you can.</p>
-  <nav><button id="bRide" class="main">Ride</button><!--TITLE-NAV--><a href="../index.html">Back to arcade</a></nav>
-  <!--TITLE-->
+  <nav><button id="bRide" class="main">Ride</button><button id="bGarage">Garage</button><button id="bSettings">Settings</button><a href="../index.html">Back to arcade</a></nav>
+  <p id="tBest"></p>
+  <p class="keys">Ride with W A S D or the arrow keys. Space fires, X launches a rocket, C drops a mine, Shift boosts, Q and E kick, F raises your shield, P pauses. In the air, W and S tilt the ski.</p>
 </section>
 <section id="paused" class="screen" hidden>
   <h2>Paused</h2><nav><button id="bResume" class="main">Resume</button><button id="bQuit">End run</button><a href="../index.html">Back to arcade</a></nav>
@@ -73,7 +80,14 @@
 <section id="results" class="screen" hidden>
   <h2 id="rDist">0 m</h2><p id="rBest"></p>
   <dl class="sum"><div><dt>Score</dt><dd id="rScore">0</dd></div><div><dt>Coins earned</dt><dd id="rCoins">0</dd></div><div><dt>Rivals sunk</dt><dd id="rSunk">0</dd></div><div><dt>Overtakes</dt><dd id="rPass">0</dd></div></dl>
-  <nav><button id="bAgain" class="main">Ride again</button><button id="bRevive" hidden>Keep going for 150 coins</button><button id="bTitle">Title screen</button><a href="../index.html">Back to arcade</a></nav>
+  <nav><button id="bAgain" class="main">Ride again</button><button id="bRevive" hidden>Keep going for 150 coins</button><button id="bGarage2">Garage</button><button id="bTitle">Title screen</button><a href="../index.html">Back to arcade</a></nav>
+</section>
+<section id="garage" class="screen" hidden>
+  <h2>Garage</h2><b id="gCoins"></b><div id="gTabs"></div><div id="gList"></div><p id="gNote"></p>
+  <nav><button id="gBuy" class="main"></button><button id="gDone">Done</button><a href="../index.html">Back to arcade</a></nav>
+</section>
+<section id="settings" class="screen" hidden>
+  <h2>Settings</h2><nav><button id="sQuality"></button><button id="sSound"></button><button id="sShake"></button><button id="sFlash"></button><button id="sDone" class="main">Done</button><a href="../index.html">Back to arcade</a></nav>
 </section>
 <!--UI-->
 <script id="core">
@@ -670,7 +684,7 @@ BW.Run = class Run {
       if (w.gunT <= 1e-9) { w.gunT += rapid ? .05 : .1; this.gun({ id: 'player', craft: c }, 6 * (this.loadout.gunDamage || 1), fxs('explosive') ? 8 : 0); }
       if (!rapid && (w.heat += dt / 3) >= 1) { w.heat = 1; w.locked = true; w.lockT = 1.5; this.events.push({ type: 'overheat' }); }
     } else w.heat = Math.max(0, w.heat - dt / 2);
-    if (i.rocket && w.rockets > 0 && w.rocketT <= 0) { w.rockets--; w.rocketT = .7; this.launch({ id: 'player', craft: c }, this.lock(), 60); }
+    if (i.rocket && w.rockets > 0 && w.rocketT <= 0) { w.rockets--; w.rocketT = .7; this.launch({ id: 'player', craft: c }, this.lock(), 60 * (this.loadout.gunDamage || 1)); }
     if (i.mine && w.mines > 0 && w.mineT <= 0) { w.mines--; w.mineT = .7; this.dropMine('player', c, 45); }
     if (i.kick && w.kickT <= 0) {
       w.kickT = .8; const h = BW.attitude(c).heading, rx = Math.cos(h) * i.kick, rz = Math.sin(h) * i.kick; this.events.push({ type: 'kick', side: i.kick });
@@ -873,6 +887,39 @@ BW.atmosphere = (t, seed, softFlash = false) => {
   let flash = 0, strike = 0; const storm = (b === WEATHER.storm ? k : a === WEATHER.storm ? 1 - k : 0);
   if (storm > .6) { const slot = Math.floor(t / 5), r = BW.rng(slot * 7919 + seed), on = r() < .75, d = t - slot * 5 - r() * 3.5; if (on && d >= 0 && d < .9) { flash = Math.exp(-d * 7) * (.75 + .25 * Math.cos(d * 60)) * storm; strike = slot + 1; } }
   return { timeOfDay: (.68 + t / BW.DAY) % 1, weather: f.list[i].type, blend: k, wind: mix('wind'), fog: haze, cloud: mix('cloud'), dark: mix('dark'), rain: mix('rain'), flash: softFlash ? Math.min(.25, flash) : flash, strike, visibility: 1.42 / haze };
+};
+
+/* ---------- Saves, shop and upgrades ---------- */
+const item = (name, price, extra) => ({ name, price, ...extra });
+BW.SHOP = {
+  skis: { skimmer: item('Skimmer', 0, { note: 'Balanced all-rounder' }), dart: item('Dart', 600, { note: '12% faster, 20% less armour', speed: 1.12, armour: .8 }), mako: item('Mako', 900, { note: 'Turns 25% harder, 4% slower', handling: 1.25, speed: .96 }), bulwark: item('Bulwark', 1200, { note: '40% more armour, 12% slower to accelerate', armour: 1.4, accel: .88 }) },
+  paints: { coral: item('Coral', 0), lagoon: item('Lagoon', 80), cobalt: item('Cobalt', 120), lime: item('Lime', 160), magenta: item('Magenta', 200), graphite: item('Graphite', 250) },
+  outfits: { slate: item('Slate', 0), tide: item('Tide', 100), sunset: item('Sunset', 160), bone: item('Bone', 220) },
+  helmets: { white: item('White', 0), signal: item('Signal orange', 80), night: item('Night', 140), gold: item('Gold', 250) }
+};
+BW.UPGRADES = { engine: item('Engine', 0, { note: '4% more speed and acceleration a level' }), handling: item('Handling', 0, { note: '6% sharper turns a level' }), armour: item('Armour', 0, { note: '8% more armour a level' }), weapons: item('Weapons', 0, { note: '8% more damage a level' }) };
+BW.UP_COST = [100, 200, 350, 550, 800];
+const SLOT = { skis: 'ski', paints: 'paint', outfits: 'outfit', helmets: 'helmet' };
+BW.SLOT = SLOT;
+const whole = (v, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(v) && v > 0 ? Math.min(v, max) : 0;
+/** Reads a stored save, replacing anything missing or damaged with its default. */
+BW.parseSave = text => {
+  let d; try { d = JSON.parse(text); } catch { /* unreadable: start fresh */ } if (!d || typeof d !== 'object') d = {};
+  const obj = v => v && typeof v === 'object' ? v : {}, owned = {}, look = {}, up = {}, o = obj(d.owned), l = obj(d.look), u = obj(d.up), s = obj(d.settings);
+  for (const k in BW.SHOP) { const all = BW.SHOP[k], have = Array.isArray(o[k]) ? o[k] : []; owned[k] = Object.keys(all).filter(id => !all[id].price || have.includes(id)); const c = l[SLOT[k]]; look[SLOT[k]] = owned[k].includes(c) ? c : owned[k][0]; }
+  for (const k in BW.UPGRADES) up[k] = whole(u[k], 5);
+  return { v: 1, coins: whole(d.coins), best: whole(d.best), owned, look, up, settings: { quality: ['auto', 'low', 'medium', 'high'].includes(s.quality) ? s.quality : 'auto', shake: s.shake === true, flash: s.flash === true } };
+};
+/** Returns the save after buying { kind, id }, or null if it cannot be bought. */
+BW.buy = (save, { kind, id }) => {
+  const n = JSON.parse(JSON.stringify(save));
+  if (kind === 'up') { const lv = n.up[id]; if (!(lv < 5) || n.coins < BW.UP_COST[lv]) return null; n.coins -= BW.UP_COST[lv]; n.up[id]++; return n; }
+  const it = Object.hasOwn(BW.SHOP, kind) && Object.hasOwn(BW.SHOP[kind], id) && BW.SHOP[kind][id]; if (!it || n.owned[kind].includes(id) || n.coins < it.price) return null;
+  n.coins -= it.price; n.owned[kind].push(id); n.look[SLOT[kind]] = id; return n;
+};
+BW.loadout = save => {
+  const k = BW.SHOP.skis[save.look.ski], u = save.up, b = BW.BASE_STATS, e = 1 + .04 * u.engine;
+  return { ...b, topSpeed: b.topSpeed * (k.speed || 1) * e, accel: b.accel * (k.accel || 1) * e, handling: (k.handling || 1) * (1 + .06 * u.handling), armour: (k.armour || 1) * (1 + .08 * u.armour), gunDamage: 1 + .08 * u.weapons };
 };
 /*CORE-END*/
 })();
@@ -1236,7 +1283,6 @@ const LOOKS = {
   outfit: { slate: ['#26313c', '#ff5a36'], tide: ['#0e5a72', '#e9f3f3'], sunset: ['#c23b22', '#ffc145'], bone: ['#d9d3c5', '#28323a'] },
   helmet: { white: '#eef2f3', signal: '#ff5a36', night: '#182028', gold: '#e3a72f' }
 };
-const DEFAULT_LOOK = { ski: 'skimmer', paint: 'coral', outfit: 'slate', helmet: 'white' };
 const SHAPES = {   // length, width and height scale, spoiler
   skimmer: [1, 1, 1, 0], dart: [1.1, .86, .92, 0], mako: [1.03, .95, 1.02, 1], bulwark: [1.02, 1.17, 1.12, 0]
 };
@@ -1789,6 +1835,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') game.mode === 'riding' ? game.pause() : game.mode === 'paused' && game.resume();
   if (e.code === 'KeyM') audio.setMuted(!audio.muted);
+  if (e.code === 'Escape' && (game.mode === 'garage' || game.mode === 'settings')) game.show('title');
   /*KEYS*/
   if (e.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement)) { if (game.mode === 'title' || game.mode === 'results') game.start(); else if (game.mode === 'paused') game.resume(); }
 });
@@ -1801,11 +1848,16 @@ const autopilot = r => {      // rides the title screen
   const h = r.route.at(r.s + 24), a = BW.attitude(r.craft).heading, d = Math.atan2(h.x - r.craft.pos.x, -(h.z - r.craft.pos.z)) - a;
   return { throttle: .75, brake: 0, steer: clamp(Math.atan2(Math.sin(d), Math.cos(d)) * 2, -1, 1), lean: 0, boost: false };
 };
+const store = {      // storage can be blocked; the game then simply does not remember
+  get() { try { return localStorage.getItem('breakwater-save'); } catch { return null; } },
+  set(v) { try { localStorage.setItem('breakwater-save', v); } catch { /* not saved */ } }
+};
+const firstSave = BW.parseSave(store.get()), settings = firstSave.settings;
 const cam = { pos: V3(0, 5, 10), look: V3(0, 0, 0), y: 0, yaw: 0, shake: 0, fov: 62 };
 const game = {
-  mode: 'title', save: { coins: 0, best: 0 }, run: null, me: null, acc: 0, look: { ...DEFAULT_LOOK }, demo: null, slow: 1,
+  mode: 'title', save: firstSave, banked: 0, bankT: 0, run: null, me: null, acc: 0, look: { ...firstSave.look }, demo: null, slow: 1,
   begin(seed, sandbox) {
-    this.me?.dispose(); this.run = new BW.Run({ seed, sandbox, bank: this.save.coins, /*LOADOUT*/ }); world = this.run; this.me = new CraftView(this.look); this.acc = 0; this.slow = 1;
+    this.me?.dispose(); this.run = new BW.Run({ seed, sandbox, bank: this.save.coins, loadout: BW.loadout(this.save) }); this.banked = 0; world = this.run; this.me = new CraftView(this.look); this.acc = 0; this.slow = 1;
     const a = BW.attitude(this.run.craft); cam.yaw = a.heading; cam.y = this.run.craft.pos.y; cam.snap = true;
     for (const w of views.values()) w.dispose(); views.clear();
     scenery.clear(); cam.fresh = true;
@@ -1813,16 +1865,19 @@ const game = {
   },
   show(mode) {
     this.mode = mode; audio.suspend(mode === 'paused'); for (const id of ['title', 'paused', 'results', 'garage', 'settings']) if ($(id)) $(id).hidden = id !== mode;
-    $('hud').hidden = mode !== 'riding' && mode !== 'paused'; document.activeElement?.blur?.();
+    $('tBest').textContent = this.save.best ? `Best ${this.save.best.toLocaleString('en-US')} m` : ''; $('hud').hidden = mode !== 'riding' && mode !== 'paused'; document.activeElement?.blur?.();
   },
-  title() { this.begin(BW.rng(Date.now())() * 1e9 | 0, true); this.show('title'); },
+  title() { this.look = { ...this.save.look }; this.begin(BW.rng(Date.now())() * 1e9 | 0, true); this.show('title'); },
   start(seed = BW.rng(Date.now())() * 1e9 | 0) { input.clear(); this.begin(seed, false); this.show('riding'); },
   pause() { if (this.mode === 'riding') { input.clear(); this.show('paused'); } },
   resume() { if (this.mode === 'paused') { last = performance.now(); this.acc = 0; this.show('riding'); } },
   finish() { const r = this.run; $('rDist').textContent = `${Math.floor(r.distance).toLocaleString('en-US')} m`; this.slow = 1; const m = r.summary(); $('rBest').textContent = m.distance > this.save.best ? 'New best distance' : `Best ${this.save.best.toLocaleString('en-US')} m`;
     for (const [id, v] of [['rScore', m.score], ['rCoins', m.coins], ['rSunk', m.sunk], ['rPass', m.overtakes]]) $(id).textContent = v.toLocaleString('en-US');
-    $('bRevive').hidden = r.revived || r.bank < 150; /*BANK*/ this.show('results'); },
-  revive() { if (this.run.revive()) { /*PAY*/ this.acc = 0; input.clear(); this.show('riding'); } },
+    this.bank(true); r.bank = this.save.coins; if (m.distance > this.save.best) this.save.best = m.distance; this.persist(); $('bRevive').hidden = r.state !== 'over' || r.revived || r.bank < 150;  this.show('results'); },
+  revive() { if (this.run.revive()) { this.save.coins -= this.run.spent; this.persist(); this.acc = 0; input.clear(); this.show('riding'); } },
+  persist() { store.set(JSON.stringify(this.save)); },
+  /** Moves coins earned so far into the save; the score bonus is added when a run ends. */
+  bank(ended) { const r = this.run; if (r.sandbox) return; const total = r.coins + (ended ? Math.floor(r.score / 100) : 0), d = total - this.banked; if (d > 0) { this.banked = total; this.save.coins += d; this.persist(); } },
   /*GAME-METHODS*/
   event(e) {
     const me = e.who === 'player';
@@ -1852,7 +1907,7 @@ const game = {
     /*EVENTS*/
   }
 };
-$('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bRevive').onclick = () => game.revive(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.title();
+$('bRide').onclick = $('bAgain').onclick = () => game.start(); $('bRevive').onclick = () => game.revive(); $('bTitle').onclick = () => game.title(); $('bResume').onclick = () => game.resume(); $('bQuit').onclick = () => game.finish();
 
 const weather = {
   bolt: null, last: 0,
@@ -1888,19 +1943,18 @@ function light(t) {
   if (key !== envAt) { envAt = key; envScene.add(dome); const n = pmrem.fromScene(envScene, 0, .1, 10); scene.add(dome); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
 }
 function moveCamera(dt) {
-  const c = game.run.craft, g = game.me.group.position, sp = Math.hypot(c.vel.x, c.vel.z), a = BW.attitude(c), title = game.mode === 'title';
+  const run_ = game.run, c = run_.craft, g = game.me.group.position, sp = Math.hypot(c.vel.x, c.vel.z), a = BW.attitude(c), title = run_.sandbox;
   const dir = sp > 3 ? Math.atan2(c.vel.x, -c.vel.z) : a.heading, mix = a.heading + Math.atan2(Math.sin(dir - a.heading), Math.cos(dir - a.heading)) * .45;
   cam.yaw += Math.atan2(Math.sin(mix - cam.yaw), Math.cos(mix - cam.yaw)) * (cam.snap ? 1 : 1 - Math.exp(-5.5 * dt)); cam.y += (g.y - cam.y) * (cam.snap ? 1 : 1 - Math.exp(-4.5 * dt));
-  const back = title ? 5 : 6.5, up = title ? 1.5 : 2.6, yaw = cam.yaw + (title ? .75 + Math.sin(performance.now() / 9000) * .35 : 0);
+  const back = title ? 5.8 : 6.5, up = title ? 1.5 : 2.6, yaw = cam.yaw + (title ? .75 + Math.sin(performance.now() / 9000) * .35 : 0);
   camera.position.set(g.x - Math.sin(yaw) * back, cam.y + up, g.z + Math.cos(yaw) * back);
   camera.position.y = Math.max(camera.position.y, world.field.height(camera.position.x, camera.position.z) + .8);
   cam.look.set(g.x + Math.sin(cam.yaw) * (title ? 1.2 : 5), cam.y + (title ? .7 : .75), g.z - Math.cos(cam.yaw) * (title ? 1.2 : 5));
   camera.lookAt(cam.look); cam.shake *= Math.exp(-5 * dt);
-  if (title) camera.setViewOffset(innerWidth, innerHeight, innerWidth > 800 ? -innerWidth * .2 : 0, innerWidth > 800 ? 0 : innerHeight * .15, innerWidth, innerHeight); else camera.clearViewOffset();
+  if (title) camera.setViewOffset(innerWidth, innerHeight, innerWidth > 800 ? -innerWidth * .15 : 0, innerWidth > 800 ? 0 : innerHeight * .15, innerWidth, innerHeight); else camera.clearViewOffset();
   const s = cam.shake * (settings.shake ? .3 : 1); camera.rotateX(rnd(-1, 1) * s * .02); camera.rotateZ(rnd(-1, 1) * s * .02 - (title ? 0 : clamp(a.roll, -.6, .6) * .12 * (settings.shake ? .3 : 1)));
   if (game.run.state === 'wrecked') camera.position.y += .02; cam.fov += (clamp(62 + (sp - 8) * .55 + (c.boosting ? 5 : 0), 62, 78) - cam.fov) * (1 - Math.exp(-3 * dt)); camera.fov = title ? 48 : cam.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); cam.snap = false;
 }
-const settings = { quality: 'auto', shake: false, flash: false };
 function hud() {
   const r = game.run, c = r.craft;
   $('dist').firstElementChild.textContent = Math.floor(r.distance).toLocaleString('en-US'); $('score').textContent = `${Math.floor(r.score).toLocaleString('en-US')} points`;
@@ -1925,12 +1979,13 @@ let hurtFlash = 0, sayT = 0; const _v = V3(0, 0, 0);
 function say(text) { $('say').textContent = text; sayT = 1.8; }
 const DT = 1 / 60; let last = performance.now();
 function frame(now) {
+  if (lost) return;
   requestAnimationFrame(frame);
   const real = (now - last) / 1000, dt = Math.min(.1, Math.max(0, real)), moving = game.mode !== 'paused'; last = now;
   const run = game.run;
   if (moving) {
     quality.watch(real); game.acc += dt * game.slow;
-    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); /*PRE-STEP*/ run.step(game.mode === 'title' ? autopilot(run) : game.mode === 'riding' ? input.read() : IDLE, DT); for (const e of run.drainEvents()) game.event(e); }
+    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); /*PRE-STEP*/ run.step(run.sandbox ? autopilot(run) : game.mode === 'riding' ? input.read() : IDLE, DT); for (const e of run.drainEvents()) game.event(e); }
     fx.time += dt * game.slow; for (const s of systems) s.u.uNow.value = fx.time;
   }
   const vdt = moving ? dt * game.slow : 0;
@@ -1939,6 +1994,7 @@ function frame(now) {
   const g = game.me.group.position; sunLight.target.position.copy(g); sunLight.position.copy(g).addScaledVector(sky.sunDir, 25);
   drawBuoys(run, clamp(sky.night * 1.3 + sky.dark * .6, 0, 1));
   drawRivals(run, game.acc / DT, vdt); drawShots(run, vdt); fx.draw(vdt);
+  if (game.mode === 'riding' && (game.bankT += dt) > 5) { game.bankT = 0; game.bank(); }
   const guard = run.guard > 0 || run.active?.('shield') || run.active?.('invincible'); bubble.visible = !!guard; if (guard) { bubble.position.copy(g).y += .5; bubble.material.uniforms.uA.value = run.guard > 0 ? 1 : .55; bubble.material.uniforms.uT.value = run.t; bubble.material.uniforms.uC.value.set(run.active?.('invincible') ? '#ffc145' : '#5fe8ff'); }
   if (vdt && run.state === 'riding' && run.craft.health < 35) fx.emit(vdt * (40 - run.craft.health) * .7, () => smoke.add(g.x + rnd(-.2, .2), g.y + .6, g.z + rnd(-.2, .2), run.craft.vel.x * .5, 1, run.craft.vel.z * .5, rnd(.7, 1.4), rnd(.4, .9), .2, .2, .21));
   const h = BW.attitude(run.craft); ocean.u.uLamp.value.set(g.x, g.y + .6, g.z); ocean.u.uLampDir.value.set(Math.sin(h.heading), -.1, -Math.cos(h.heading)).normalize(); ocean.u.uLampOn.value = clamp(sky.night * 1.1 + sky.dark * .3 - .2, 0, 1) * .55;
@@ -1948,8 +2004,32 @@ function frame(now) {
   hurtFlash *= Math.exp(-3 * vdt); sayT = Math.max(0, sayT - vdt); if (game.mode === 'riding') hud();
   renderer.info.reset(); renderer.render(scene, camera);
 }
+/* ---------- Garage and settings ---------- */
+const TABS = { skis: 'Skis', up: 'Upgrades', paints: 'Paint', outfits: 'Outfit', helmets: 'Helmet' }, garage = { tab: 'skis', pick: null };
+function drawGarage() {
+  const s = game.save, up = garage.tab === 'up', list = up ? BW.UPGRADES : BW.SHOP[garage.tab], slot = BW.SLOT[garage.tab]; garage.pick ??= up ? 'engine' : s.look[slot]; const id = garage.pick;
+  $('gCoins').textContent = `${s.coins.toLocaleString('en-US')} coins`;
+  $('gTabs').replaceChildren(...Object.entries(TABS).map(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-pressed', k === garage.tab); b.onclick = () => { garage.tab = k; garage.pick = null; preview({}); drawGarage(); }; return b; }));
+  $('gList').replaceChildren(...Object.entries(list).map(([k, it]) => {
+    const b = document.createElement('button'), n = document.createElement('span'), m = document.createElement('small'), own = !up && s.owned[garage.tab].includes(k); n.textContent = it.name; m.textContent = up ? `Level ${s.up[k]} of 5` : s.look[slot] === k ? 'Equipped' : own ? 'Owned' : `${it.price} coins`; b.append(n, m); b.setAttribute('aria-pressed', k === id);
+    if (garage.tab === 'paints') b.style.boxShadow = `inset 8px 0 ${LOOKS.paint[k][0]}`; if (garage.tab === 'outfits') b.style.boxShadow = `inset 8px 0 ${LOOKS.outfit[k][0]}`; if (garage.tab === 'helmets') b.style.boxShadow = `inset 8px 0 ${LOOKS.helmet[k]}`;
+    b.onclick = () => { audio.play('ui'); garage.pick = k; if (!up) { if (own) { s.look[slot] = k; game.persist(); preview({}); } else preview({ [slot]: k }); } drawGarage(); }; return b;
+  }));
+  $('gNote').textContent = list[id].note || ''; const cost = up ? BW.UP_COST[s.up[id]] : list[id].price, done = up ? s.up[id] >= 5 : s.owned[garage.tab].includes(id), b = $('gBuy');
+  b.disabled = done || s.coins < cost; b.textContent = done ? (up ? 'Fully upgraded' : 'Equipped') : s.coins < cost ? `Needs ${cost - s.coins} more coins` : `Buy for ${cost} coins`;
+}
+function preview(over) { const l = { ...game.save.look, ...over }; if (JSON.stringify(l) === JSON.stringify(game.look)) return; game.look = l; game.me.dispose(); game.me = new CraftView(l); game.me.snap(game.run.craft); }
+$('gBuy').onclick = () => { const n = BW.buy(game.save, { kind: garage.tab, id: garage.pick }); if (!n) return; game.save = Object.assign(n, { settings }); game.persist(); audio.play('power'); preview({}); drawGarage(); };
+$('bGarage').onclick = $('bGarage2').onclick = () => { if (!game.run.sandbox) game.title(); garage.pick = null; game.show('garage'); drawGarage(); };
+$('gDone').onclick = $('sDone').onclick = () => { preview({}); game.show('title'); };
+function drawSettings() { $('sQuality').textContent = `Graphics: ${settings.quality}`; $('sSound').textContent = `Sound: ${audio.muted ? 'off' : 'on'}`; $('sShake').textContent = `Reduced camera shake: ${settings.shake ? 'on' : 'off'}`; $('sFlash').textContent = `Reduced flashes: ${settings.flash ? 'on' : 'off'}`; }
+$('bSettings').onclick = () => { game.show('settings'); drawSettings(); };
+$('sQuality').onclick = () => { const q = ['auto', 'low', 'medium', 'high']; settings.quality = q[(q.indexOf(settings.quality) + 1) % 4]; quality.set(settings.quality); game.persist(); drawSettings(); };
+$('sSound').onclick = () => audio.setMuted(!audio.muted); $('sShake').onclick = () => { settings.shake = !settings.shake; game.persist(); drawSettings(); }; $('sFlash').onclick = () => { settings.flash = !settings.flash; game.persist(); drawSettings(); };
+addEventListener('pagehide', () => game.bank());
+let lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; game.bank(); game.pause(); fail('The graphics stopped', 'Your browser reset its graphics. Your coins are saved. Reload to ride again.'); });
 /*BOOT*/
-quality.set('auto'); game.title(); requestAnimationFrame(frame);
+quality.set(settings.quality); game.title(); requestAnimationFrame(frame);
 if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, audio, fx, settings, sky, scenery, snapCamera() { cam.snap = cam.fresh = true; }, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
   weather, demoWeather(tod, type) { const W = { clear: [.32, 0, .00022, 0, 0], fog: [.6, .28, .0068, 0, 0], storm: [1, .8, .0015, 1, 4] }[type]; game.demoSky = game.demo = null; const f = BW.atmosphere; BW.atmosphere = (t, s, q) => ({ ...f(t, s, q), timeOfDay: tod, cloud: W[0], dark: W[1], fog: W[2], rain: W[3], wind: W[4], flash: type === 'storm' ? Math.max(0, Math.sin(t * 2)) ** 8 * .8 : 0, strike: type === 'storm' ? 1 + Math.floor(t / 3) : 0 }); return () => { BW.atmosphere = f; }; },
   demo(tod, wind) { game.demo = tod === null ? null : { timeOfDay: tod, cloud: wind > 15 ? .9 : .35, dark: wind > 15 ? .7 : 0 }; world.wind = wind; world.swell.setWind(wind, BW.WIND_DIR); },
