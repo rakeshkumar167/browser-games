@@ -27,6 +27,7 @@
   #hud{position:fixed;inset:0;z-index:5;pointer-events:none;text-shadow:0 1px 6px rgba(2,12,20,.75);font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   #dist{position:absolute;top:18px;left:0;right:0;text-align:center;font-weight:700} #dist b{font:italic 800 54px/1 "Barlow Semi Condensed"} #dist span,#speed span{font-size:20px;margin-left:5px} #dist small{display:block;font-size:17px;font-weight:500}
   #speed{position:absolute;right:28px;bottom:24px;text-align:right;width:250px} #speed b{font:italic 800 84px/.85 "Barlow Semi Condensed"}
+  #pos{position:absolute;left:28px;top:18px} #pos b{font:italic 800 64px/.9 "Barlow Semi Condensed"} #pos span{font-size:24px;font-weight:700;margin-left:2px}
   #hud label{font-size:15px;font-weight:500}
   .bar{height:10px;background:rgba(4,20,31,.55);transform:skewX(-18deg);margin:8px 0 5px;overflow:hidden} .bar i{display:block;height:100%;width:100%;transform-origin:left;background:var(--amber)}
   #warn{position:absolute;top:27%;left:0;right:0;text-align:center;font:italic 800 36px/1.1 "Barlow Semi Condensed";color:var(--amber)}
@@ -39,6 +40,7 @@
 <div id="fail" hidden><h1></h1><p></p><button onclick="location.reload()">Reload</button> <a href="../index.html">Back to arcade</a></div>
 <div id="hud" hidden>
   <div id="dist"><b>0</b><span>m</span><small id="score">0 points</small></div>
+  <div id="pos"><b>1</b><span>st</span></div>
   <div id="warn" hidden></div>
   <div id="speed"><b>0</b><span>km/h</span><div class="bar" id="boost"><i></i></div><label>Boost</label></div>
   <!--HUD-->
@@ -442,13 +444,18 @@ BW.Run = class Run {
     this.route.ensure(START_S); this.field = new BW.WaterField(this.route, this.swell); this.field.recentre(START_S, true);
     const p = this.route.at(START_S);
     this.craft = BW.makeCraft({ ...BW.BASE_STATS, ...loadout }, p.x, p.z, p.heading); this.craft.pos.y = this.field.height(p.x, p.z) + .1;
-    Object.assign(this, { t: 0, s: START_S, lat: 0, distance: 0, score: 0, coins: 0, state: 'riding', offRoute: null, rivals: [], shots: [], effects: [], events: [], flipped: 0, stuck: 0 });
+    Object.assign(this, { t: 0, s: START_S, lat: 0, distance: 0, score: 0, coins: 0, state: 'riding', offRoute: null, rivals: [], shots: [], effects: [], events: [], flipped: 0, stuck: 0, nextId: 1, debugDistance: 0, boatAt: 3000, attackGap: 3 });
+    this.baseTop = this.craft.stats.topSpeed; this.level = BW.difficulty(0);
+    if (!sandbox) for (const [k, ds, lat] of [['racer', 9, -9], ['gunner', 5, 10], ['rammer', -10, -5], ['miner', -14, 7]]) this.addRival(k, START_S + ds, lat);
   }
+  get position() { return 1 + this.rivals.filter(r => !r.dead && r.kind !== 'gunboat' && r.s > this.s).length; }
   drainEvents() { return this.events.splice(0); }
   step(input, dt = 1 / 60) {
     if (this.state === 'over') return;
     this.t += dt; this.swell.update(this.t); this.route.ensure(this.s); this.field.recentre(this.s);
-    this.ride(input, dt);
+    this.level = BW.difficulty(Math.max(this.distance, this.debugDistance));
+    this.craft.stats.topSpeed = this.baseTop * (1 + .25 * this.level.k); this.setWind(this.level.wind, dt);
+    this.ride(input, dt); this.stepRivals(dt); this.collide(dt);
     if (Math.abs(this.craft.pos.z) > SHIFT || Math.abs(this.craft.pos.x) > SHIFT) this.shiftWorld(-Math.trunc(this.craft.pos.x / SHIFT) * SHIFT, -Math.trunc(this.craft.pos.z / SHIFT) * SHIFT);
   }
   ride(input, dt) {
@@ -462,7 +469,7 @@ BW.Run = class Run {
     } else this.offRoute = null;
     this.flipped = BW.attitude(c).up < 0 && !c.airborne ? this.flipped + dt : 0;
     this.stuck = q.wall && Math.hypot(c.vel.x, c.vel.z) < 1 ? this.stuck + dt : Math.max(0, this.stuck - dt);
-    if (this.flipped > 1.5 || this.stuck > 2) this.righten(c);
+    if (this.flipped > 1.5 || this.stuck > 2) { this.righten(c, this.s); this.flipped = this.stuck = 0; this.events.push({ type: 'righted', pos: { ...c.pos } }); }
     for (const e of c.events.splice(0)) this.events.push({ ...e, who: 'player', pos: { ...c.pos } });
   }
   /** Projects a craft onto the route and keeps it inside solid banks. */
@@ -475,10 +482,52 @@ BW.Run = class Run {
     }
     return q;
   }
-  righten(c) {
-    const p = this.route.at(this.s); this.flipped = this.stuck = 0;
-    c.pos = { x: p.x, y: this.field.height(p.x, p.z) + .3, z: p.z }; c.vel = { x: Math.sin(p.heading) * 5, y: 0, z: -Math.cos(p.heading) * 5 };
-    c.angVel = { x: 0, y: 0, z: 0 }; c.surf.fill(NaN); BW.setAttitude(c, p.heading); this.events.push({ type: 'righted', pos: { ...c.pos } });
+  righten(c, s, lat = 0) {
+    const p = this.route.at(s), q = this.route.place(s, lat);
+    c.pos = { x: q.x, y: this.field.height(q.x, q.z) + .3, z: q.z }; c.vel = { x: Math.sin(p.heading) * 5, y: 0, z: -Math.cos(p.heading) * 5 };
+    c.angVel = { x: 0, y: 0, z: 0 }; c.surf.fill(NaN); BW.setAttitude(c, p.heading);
+  }
+  setWind(target, dt) {
+    const d = clamp(target - this.wind, -.3 * dt, .3 * dt); this.wind += d;
+    if (Math.abs(this.wind - this.swell.wind) > .08) this.swell.setWind(this.wind, WIND);
+  }
+  /* ---- rivals ---- */
+  addRival(kind, s, lat) {
+    const p = this.route.at(s), q = this.route.place(s, lat), boat = kind === 'gunboat', c = BW.makeCraft({ ...BW.BASE_STATS }, q.x, q.z, p.heading);
+    const v = { id: this.nextId++, craft: c, kind, s, lat, lane: lat, laneT: 0, r: boat ? 2.4 : 1.1, pace: .97 + this.rnd() * .07, attack: null, cd: 3 + this.rnd() * 4, flipped: 0, dead: 0, look: this.rnd(), max: boat ? 300 : 60 };
+    this.righten(c, s, lat); const sp = clamp(Math.hypot(this.craft.vel.x, this.craft.vel.z), 5, 26); c.vel.x *= sp / 5; c.vel.z *= sp / 5; c.health = v.max; this.rivals.push(v); return v;
+  }
+  stepRivals(dt) {
+    for (const v of this.rivals) {
+      if (v.dead) { v.dead += dt; v.craft.pos.y -= dt * .7; continue; }
+      const i = v.input = BW.think(v, this, dt), c = v.craft; BW.stepCraft(c, i, this.field, dt);
+      const q = this.confine(c, v.s); v.s = q.s; v.lat = q.lat;
+      v.flipped = BW.attitude(c).up < 0 && !c.airborne ? v.flipped + dt : 0;
+      if (v.flipped > 1 || Math.abs(q.lat) > q.p.halfWidth + 25) { v.flipped = 0; this.righten(c, v.s, clamp(v.lat, -8, 8)); }
+      for (const e of c.events.splice(0)) if (e.type === 'land' && !e.small) this.events.push({ ...e, who: v.id, pos: { ...c.pos } });
+      this.arm?.(v, i, dt);
+    }
+    this.rivals = this.rivals.filter(v => v.dead < 2.5 && v.s > this.s - 250 && v.s < this.s + 350);
+    if (this.sandbox || this.state !== 'riding') return;
+    const live = this.rivals.filter(v => v.kind !== 'gunboat').length;
+    if (live < this.level.rivals) {
+      const have = k => this.rivals.filter(v => v.kind === k).length, kind = ['racer', 'gunner', 'rammer', 'miner'].sort((a, b) => have(a) - have(b))[0];
+      const ds = this.rnd() < .55 && this.s > 220 ? -180 : 250, hw = this.route.at(this.s + ds).halfWidth;
+      this.addRival(kind, this.s + ds, (this.rnd() * 2 - 1) * hw * .6);
+    }
+    const d = Math.max(this.distance, this.debugDistance);
+    if (d >= this.boatAt && d >= 3000 && !this.rivals.some(v => v.kind === 'gunboat')) { this.boatAt = d + 1500; this.addRival('gunboat', this.s + 200, 0); this.events.push({ type: 'gunboat' }); }
+  }
+  /** Pushes overlapping craft apart; onRam receives hard hits. */
+  collide() {
+    const all = [{ craft: this.craft, r: 1.1, player: true }, ...this.rivals.filter(v => !v.dead)];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const A = all[i], B = all[j], a = A.craft, b = B.craft, dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || .01, min = A.r + B.r;
+      if (d >= min || Math.abs(a.pos.y - b.pos.y) > 1.4) continue;
+      const nx = dx / d, nz = dz / d, over = (min - d) / 2, vn = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz, wa = B.r / min, wb = A.r / min;
+      a.pos.x -= nx * over; a.pos.z -= nz * over; b.pos.x += nx * over; b.pos.z += nz * over;
+      if (vn > 0) { const k = vn * 1.25; a.vel.x -= nx * k * wa; a.vel.z -= nz * k * wa; b.vel.x += nx * k * wb; b.vel.z += nz * k * wb; this.onRam?.(A, B, vn, nx, nz); }
+    }
   }
   hurt(amount) { this.craft.health = Math.max(0, this.craft.health - amount); }
   shiftWorld(dx, dz) {
@@ -486,6 +535,47 @@ BW.Run = class Run {
     for (const o of [this.craft, ...this.rivals.map(r => r.craft), ...this.shots]) { o.pos.x += dx; o.pos.z += dz; }
     this.events.push({ type: 'shift', dx, dz });
   }
+};
+
+/* ---------- Difficulty and rival behaviour ---------- */
+BW.difficulty = d => {
+  const k = smooth(0, 10000, d);
+  return { k, rivals: Math.round(lerp(4, 7, k)), rivalSpeed: lerp(22, 34, k), wind: lerp(6, 16, k), hazardsPer100: lerp(1.5, 5, k), accuracy: lerp(.25, .6, k), aggression: lerp(.3, 1, k) };
+};
+const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
+/** Chooses a rival's controls for this step. */
+BW.think = (v, run, dt) => {
+  const c = v.craft, me = run.craft, route = run.route, L = run.level, gap = v.s - run.s, boat = v.kind === 'gunboat', out = { throttle: 1, brake: 0, steer: 0, lean: 0, boost: false, fire: false, mine: false, rocket: false };
+  const speed = Math.hypot(c.vel.x, c.vel.z), hw = route.at(v.s).halfWidth, dist = Math.hypot(me.pos.x - c.pos.x, me.pos.z - c.pos.z);
+  // pace: near the player's own speed range, with mild catch-up
+  c.stats.topSpeed = (L.rivalSpeed + 4 * (1 - L.k)) * v.pace * (1 - .12 * clamp(gap / 80, -1, 1)) * (boat ? 1.03 : 1);
+  if ((v.laneT -= dt) < 0) { v.laneT = 2 + run.rnd() * 3; v.lane = (run.rnd() * 2 - 1) * hw * .7; }
+  let lane = v.lane;
+  for (const o of run.rivals) if (o !== v && !o.dead && Math.abs(o.s - v.s) < 9 && Math.abs(o.lat - v.lat) < 3.5) lane += o.lat > v.lat ? -4 : 4;
+  // attacks: claim a slot, warn, then act
+  if (!v.attack && run.state === 'riding' && (v.cd -= dt) < 0 && !c.airborne) {
+    const slots = Math.min(3, 1 + Math.floor(L.aggression * 2.01)), busy = run.rivals.filter(o => o.attack).length;
+    const type = v.kind === 'gunner' && dist < 60 ? 'gun' : v.kind === 'racer' && dist < 40 && run.rnd() < .4 ? 'gun' : v.kind === 'rammer' && Math.abs(gap) < 16 ? 'ram' : v.kind === 'miner' && gap > 8 && gap < 90 ? 'mine' : boat && dist < 95 ? (run.rnd() < .45 ? 'rocket' : 'gun') : null;
+    if (type && busy < slots) { v.attack = { type, warn: .72, t: type === 'ram' ? 2.6 : type === 'gun' ? .9 : .1 }; run.events.push({ type: 'warn', id: v.id, attack: type }); }
+    else v.cd = .4;
+  }
+  const a = v.attack;
+  if (a) {
+    if (a.warn > 0) { a.warn -= dt; if (a.warn <= 0) run.events.push({ type: 'attack', id: v.id, attack: a.type }); }
+    else {
+      a.t -= dt; if (a.type === 'gun') out.fire = dist < 80; else if (a.type === 'mine') out.mine = true; else if (a.type === 'rocket') out.rocket = true;
+      if (a.t <= 0 || run.state !== 'riding') { v.attack = null; v.cd = (2.5 + run.rnd() * 4) / (.45 + L.aggression * .75); }
+    }
+    if (a.type === 'ram') { lane = run.lat; out.boost = a.warn <= 0; c.boost = Math.max(c.boost, 30); }
+    if (a.type === 'mine') lane = run.lat;
+  }
+  lane = clamp(lane, -hw + 2.5, hw - 2.5);
+  let tx, tz;
+  if (a && a.type === 'ram' && a.warn <= 0 && dist < 14) { tx = me.pos.x + me.vel.x * .35; tz = me.pos.z + me.vel.z * .35; }
+  else { const ahead = v.s + 12 + speed * .7; if (run.dodge) lane = run.dodge(v, ahead, lane); const p = route.place(ahead, lane); tx = p.x; tz = p.z; }
+  const e = angle(Math.atan2(tx - c.pos.x, -(tz - c.pos.z)) - BW.attitude(c).heading);
+  out.steer = clamp(e * 2.4, -1, 1); if (Math.abs(e) > .9) out.throttle = .4;
+  return out;
 };
 /*CORE-END*/
 })();
@@ -1035,6 +1125,34 @@ const fx = {
   emit(n, f) { for (let i = Math.floor(n + Math.random()); i > 0; i--) f(); }
 };
 
+/* ---------- Rival views ---------- */
+function buildBoat() {
+  const st = [[-3.6, .1, .5, .6, .95], [-2.9, .7, -.1, .35, .95], [-1.6, 1.2, -.35, .1, .85], [.6, 1.35, -.4, .05, .75], [3.1, 1.25, -.35, .05, .7]];
+  const hull = loft(st.map(([z, w, k, c, r]) => mirror([[0, k, z], [w * .55, lerp(k, c, .45), z], [w * .95, c, z], [w, r, z], [w * .9, r + .06, z], [0, r + .1, z]].reverse())));
+  const cabin = loft([[-1.2, .55, .8, 1.0], [-.7, .7, .8, 1.75], [.7, .72, .8, 1.8], [1.0, .68, .8, 1.5]].map(([z, w, b, t]) => mirror([[0, t, z], [w * .85, t, z], [w, b, z], [0, b, z]])));
+  const parts = [tint(hull, '#3a4148'), tint(cabin, '#59626a'), tint(at(new THREE.BoxGeometry(1.2, .34, .06), 0, 1.45, -.93, -.7), '#0b151c'), tint(at(new THREE.CylinderGeometry(.36, .42, .3, 14), 0, 1.0, -2), '#2a3036')];
+  for (const k of [-1, 1]) parts.push(tint(at(new THREE.CylinderGeometry(.055, .065, 1.4, 10), k * .14, 1.2, -2.6, Math.PI / 2 - .06), '#15191d'), tint(at(new THREE.BoxGeometry(.5, .75, .6), k * .55, .45, 3.3), '#1b2025'), tint(at(new THREE.BoxGeometry(.05, .14, 4.6), k * 1.27, .55, .4), '#d8492b'));
+  parts.push(tint(at(new THREE.CylinderGeometry(.03, .03, 1.2, 6), 0, 2.3, .4), '#20262b'));
+  const m = new THREE.Mesh(mergeGeometries(parts), softMat); m.castShadow = true; return m;
+}
+const _boatGeo = { mesh: null }, views = new Map(), pick = (o, r) => Object.keys(o)[Math.floor(r * 0.9999 * Object.keys(o).length)];
+class BoatView {
+  constructor() { _boatGeo.mesh ||= buildBoat(); this.group = new THREE.Group(); this.group.add(new THREE.Mesh(_boatGeo.mesh.geometry, softMat)); scene.add(this.group); this.p = V3(0, 0, 0); this.q = new THREE.Quaternion(); this.first = true; }
+  snap(c) { this.p.copy(c.pos); this.q.copy(c.quat); this.first = false; }
+  update(c, alpha) { if (this.first) this.snap(c); this.group.position.copy(this.p).lerp(c.pos, alpha); this.group.position.y -= .15; this.group.quaternion.copy(this.q).slerp(_q.copy(c.quat), alpha); }
+  land() {} dispose() { this.group.removeFromParent(); }
+}
+function rivalLook(v) { const r = v.look, f = k => (r * k) % 1; return { ski: pick(SHAPES, f(7.3)), paint: ['lagoon', 'cobalt', 'lime', 'magenta', 'graphite'][Math.floor(f(13.7) * 5)], outfit: pick(LOOKS.outfit, f(23.1)), helmet: pick(LOOKS.helmet, f(31.9)) }; }
+function drawRivals(run, alpha, dt) {
+  const seen = new Set();
+  for (const v of run.rivals) {
+    seen.add(v.id); let w = views.get(v.id); if (!w) views.set(v.id, w = v.kind === 'gunboat' ? new BoatView() : new CraftView(rivalLook(v)));
+    w.update(v.craft, alpha, dt); if (v.dead) { w.group.rotateX(v.dead * .5); w.group.rotateZ(v.dead * .35); }
+    if (dt && !v.dead && w.group.position.distanceToSquared(camera.position) < 9e3) fx.wake(v.craft, dt, false);
+  }
+  for (const [id, w] of views) if (!seen.has(id)) { w.dispose(); views.delete(id); }
+}
+
 const buoyGeo = (() => {
   const body = new THREE.LatheGeometry([[0, -.7], [.42, -.62], [.56, -.2], [.56, .12], [.42, .3], [.3, 1.15], [.2, 1.55], [0, 1.6]].map(p => new THREE.Vector2(...p)), 18);
   return mergeGeometries([tint(toCreasedNormals(body, .5), '#ffffff'), tint(at(new THREE.CylinderGeometry(.375, .4, .28, 18, 1, true), 0, .62, 0), '#d9dedf'), tint(at(new THREE.CylinderGeometry(.03, .03, .4, 6), 0, 1.75, 0), '#2a3338')]);
@@ -1117,6 +1235,7 @@ const game = {
   begin(seed, sandbox) {
     this.me?.dispose(); this.run = new BW.Run({ seed, sandbox }); world = this.run; this.me = new CraftView(this.look); this.acc = 0; this.slow = 1;
     const a = BW.attitude(this.run.craft); cam.yaw = a.heading; cam.y = this.run.craft.pos.y; cam.snap = true;
+    for (const w of views.values()) w.dispose(); views.clear();
     /*BEGIN*/
   },
   show(mode) {
@@ -1130,7 +1249,7 @@ const game = {
   /*GAME-METHODS*/
   event(e) {
     const me = e.who === 'player';
-    if (e.type === 'shift') { ocean.shift(e.dx, e.dz); spray.shift(e.dx, e.dz); for (const v of [cam.pos, cam.look, this.me.p]) { v.x += e.dx; v.z += e.dz; } }
+    if (e.type === 'shift') { ocean.shift(e.dx, e.dz); spray.shift(e.dx, e.dz); for (const v of [cam.pos, cam.look, this.me.p, ...[...views.values()].map(w => w.p)]) { v.x += e.dx; v.z += e.dz; } }
     else if (e.type === 'land') { const p = clamp((e.speed || 0) / 12 + e.airTime * .3, 0, 1.2); if (p > .15) fx.splash(e.pos, p); if (me && !e.small) { this.me.land(e.quality); cam.shake = Math.max(cam.shake, p * .5); } }
     else if (e.type === 'righted') { this.me.snap(this.run.craft); fx.splash(e.pos, .5); cam.snap = true; }
     else if (e.type === 'scrape') { cam.shake = Math.max(cam.shake, .4); fx.spray(e.pos, { x: 0, y: 3, z: 0 }, 12); }
@@ -1169,6 +1288,7 @@ function hud() {
   $('dist').firstElementChild.textContent = Math.floor(r.distance).toLocaleString('en-US'); $('score').textContent = `${Math.floor(r.score).toLocaleString('en-US')} points`;
   $('speed').firstElementChild.textContent = Math.round(Math.hypot(c.vel.x, c.vel.z) * 3.6); $('boost').firstElementChild.style.transform = `scaleX(${c.boost / 100})`;
   $('warn').hidden = r.offRoute === null; if (r.offRoute !== null) $('warn').textContent = r.offRoute > 0 ? `Back to the buoys: ${Math.ceil(r.offRoute)}` : 'Off route. Losing health';
+  $('pos').firstElementChild.textContent = r.position; $('pos').lastElementChild.textContent = ['st', 'nd', 'rd'][r.position - 1] || 'th';
   /*HUD*/
 }
 const DT = 1 / 60; let last = performance.now();
@@ -1178,7 +1298,7 @@ function frame(now) {
   const run = game.run;
   if (moving) {
     quality.watch(real); game.acc += dt * game.slow;
-    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); /*PRE-STEP*/ run.step(game.mode === 'title' ? autopilot(run) : input.read(), DT); for (const e of run.drainEvents()) game.event(e); }
+    while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); /*PRE-STEP*/ run.step(game.mode === 'title' ? autopilot(run) : input.read(), DT); for (const e of run.drainEvents()) game.event(e); }
     fx.time += dt * game.slow; spray.u.uNow.value = fx.time;
   }
   const vdt = moving ? dt * game.slow : 0;
@@ -1186,6 +1306,7 @@ function frame(now) {
   light(run.t); if (game.demo) { const p = run.route.at(120); camera.position.set(p.x, run.field.height(p.x, p.z) + 2.6, p.z); camera.lookAt(p.x + Math.sin(p.heading) * 20, 1.4, p.z - Math.cos(p.heading) * 20); camera.updateMatrixWorld(); } else if (moving || cam.snap) moveCamera(dt);
   const g = game.me.group.position; sunLight.target.position.copy(g); sunLight.position.copy(g).addScaledVector(sky.sunDir, 25);
   drawBuoys(run, clamp(sky.night * 1.3 + sky.dark * .6, 0, 1));
+  drawRivals(run, game.acc / DT, vdt);
   /*DRAW*/
   ocean.update(run.t, vdt, camera, g, run.field, run.swell);
   if (game.mode === 'riding') hud();
@@ -1196,7 +1317,6 @@ quality.set('auto'); game.title(); requestAnimationFrame(frame);
 if (DEBUG) window.__bw = { BW, renderer, scene, camera, ocean, game, input, quality, fx, settings, sky, world: () => ({ route: world.route, field: world.field, swell: world.swell, ocean }),
   demo(tod, wind) { game.demo = tod === null ? null : { timeOfDay: tod, cloud: wind > 15 ? .9 : .35, dark: wind > 15 ? .7 : 0 }; world.wind = wind; world.swell.setWind(wind, BW.WIND_DIR); },
   shiftWorld(dx, dz) { world.shiftWorld(dx, dz); for (const e of world.drainEvents()) game.event(e); } };
-/*GAME*/
 /*MODULE*/
 </script>
 </body>
