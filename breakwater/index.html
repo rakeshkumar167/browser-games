@@ -1018,7 +1018,7 @@ const sky = {
   fog: .00022, night: 0, cloud: .35, dark: 0, flash: 0, time: 0
 };
 const PALETTE = [   // sun height, zenith, horizon, sunlight
-  [-.25, [.014, .026, .07], [.05, .085, .165], [0, 0, 0]],
+  [-.25, [.034, .062, .15], [.11, .18, .32], [0, 0, 0]],
   [-.06, [.04, .06, .19], [.42, .17, .17], [0, 0, 0]],
   [.03, [.09, .13, .33], [1.0, .42, .2], [5.2, 1.7, .55]],
   [.16, [.12, .23, .5], [.96, .55, .32], [8, 4.3, 2]],
@@ -1032,9 +1032,9 @@ function setSky({ timeOfDay, cloud = .35, dark = 0, fog = .00022, flash = 0 }, f
   sky.night = 1 - smooth(-.18, .06, e);
   const moon = e < -.05, h = moon ? .42 : Math.max(e, .025), az = forward + (moon ? .5 : -.32);
   sky.sunDir.set(Math.sin(az), h * 1.15, -Math.cos(az)).normalize();
-  if (moon) { const m = smooth(-.05, -.2, e) || (1 - smooth(-.2, -.05, e)); sky.sunColor.set(.55, .7, 1.05).multiplyScalar(m); }
+  if (moon) { const m = smooth(-.05, -.2, e) || (1 - smooth(-.2, -.05, e)); sky.sunColor.set(1.25, 1.55, 2.2).multiplyScalar(m); }
   const grey = (sky.zenith.x + sky.zenith.y + sky.zenith.z + sky.horizon.x + sky.horizon.y + sky.horizon.z) / 6;
-  for (const c of [sky.zenith, sky.horizon]) { c.lerp(RGB(grey * .85, grey * .95, grey * 1.05), dark * .85); c.multiplyScalar(1 - dark * .5); }
+  for (const c of [sky.zenith, sky.horizon]) { c.lerp(RGB(grey * .85, grey * .95, grey * 1.05), dark * .85); c.multiplyScalar(1 - dark * lerp(.5, .12, sky.night)); }      // night storms keep most of their light, to stay readable
   sky.sunColor.multiplyScalar((1 - dark) ** 2.6);
   Object.assign(sky, { cloud, dark, fog, flash });
 }
@@ -1229,7 +1229,7 @@ class Ocean {
         float m=smoothstep(.98-foam*.95,1.4-foam*.62,lace+foam*.25)*min(1.,.35+foam*.75);m=mix(m,foam*.55,smoothstep(60.,400.,dist));
         vec3 fcol=(amb*.95+uSunCol*.17*(.35+.65*max(dot(normalize(N+vec3(0.,.6,0.)),L),0.))+uFlash*.6)*vec3(.92,.97,1.);
         col=mix(col,fcol,clamp(m,0.,.94));
-        if(uLampOn>.01){vec3 ld=vW-uLamp;float l=length(ld);float cone=smoothstep(.86,.97,dot(ld/l,uLampDir));col+=vec3(1.,.93,.8)*cone*uLampOn*(1.-smoothstep(10.,75.,l))*(.05+m*.5+.5*pow(max(dot(reflect(ld/l,N),V),0.),30.));}
+        if(uLampOn>.01){vec3 ld=vW-uLamp;float l=length(ld);float cone=smoothstep(.84,.97,dot(ld/l,uLampDir));col+=vec3(1.,.93,.8)*cone*uLampOn*(1.-smoothstep(12.,110.,l))*(.05+m*.5+.5*pow(max(dot(reflect(ld/l,N),V),0.),30.));}
         col=haze(col,-V,dist);
         gl_FragColor=vec4(col,1.);${TONE}}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
@@ -1424,7 +1424,8 @@ class CraftView {
 }
 /* ---------- Spray, wakes and buoys ---------- */
 const sunLight = new THREE.DirectionalLight(0xffffff, 1), skyLight = new THREE.HemisphereLight(0xffffff, 0x0a3040, 1);
-scene.add(sunLight, sunLight.target, skyLight);
+const headLight = new THREE.SpotLight(0xffeccc, 0, 130, .5, .6, 1);      // the ski's lamp on rocks, mines and rivals; the water shader has its own
+scene.add(sunLight, sunLight.target, skyLight, headLight, headLight.target);
 sunLight.castShadow = true; sunLight.shadow.mapSize.set(1024, 1024); Object.assign(sunLight.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 60 }); sunLight.shadow.bias = -.003; sunLight.shadow.normalBias = .08;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -1958,6 +1959,7 @@ function light(t) {
   skyU.uCloud.value = sky.cloud; skyU.uDark.value = sky.dark; skyU.uFog.value = sky.fog; skyU.uNight.value = sky.night; skyU.uFlash.value = sky.flash; skyU.uTime.value = t;
   const m = Math.max(sky.sunColor.x, .001); sunLight.color.setRGB(1, sky.sunColor.y / m, sky.sunColor.z / m); sunLight.intensity = m * .55;
   skyLight.color.setRGB(sky.zenith.x * .6 + sky.horizon.x * .4, sky.zenith.y * .6 + sky.horizon.y * .4, sky.zenith.z * .6 + sky.horizon.z * .4); skyLight.groundColor.setRGB(sky.zenith.x * .3, sky.zenith.y * .5 + .01, sky.zenith.z * .5 + .01); skyLight.intensity = 1.6 + sky.flash * 6;
+  renderer.toneMappingExposure = 1 + .3 * sky.night;
   weather.update(a, t); audio.update(game.run, a);
   const key = Math.floor(t / 10) + a.timeOfDay * 40 | 0;
   if (key !== envAt) { envAt = key; envScene.add(dome); const n = pmrem.fromScene(envScene, 0, .1, 10); scene.add(dome); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
@@ -2016,7 +2018,8 @@ function frame(now) {
   if (game.mode === 'riding' && (game.bankT += dt) > 5) { game.bankT = 0; game.bank(); }
   const guard = run.guard > 0 || run.active?.('shield') || run.active?.('invincible'); bubble.visible = !!guard; if (guard) { bubble.position.copy(g).y += .5; bubble.material.uniforms.uA.value = run.guard > 0 ? 1 : .55; bubble.material.uniforms.uT.value = run.t; bubble.material.uniforms.uC.value.set(run.active?.('invincible') ? '#ffc145' : '#5fe8ff'); }
   if (vdt && run.state === 'riding' && run.craft.health < 35) fx.emit(vdt * (40 - run.craft.health) * .7, () => smoke.add(g.x + rnd(-.2, .2), g.y + .6, g.z + rnd(-.2, .2), run.craft.vel.x * .5, 1, run.craft.vel.z * .5, rnd(.7, 1.4), rnd(.4, .9), .2, .2, .21));
-  const h = BW.attitude(run.craft); ocean.u.uLamp.value.set(g.x, g.y + .6, g.z); ocean.u.uLampDir.value.set(Math.sin(h.heading), -.1, -Math.cos(h.heading)).normalize(); ocean.u.uLampOn.value = clamp(sky.night * 1.1 + sky.dark * .3 - .2, 0, 1) * .55;
+  const h = BW.attitude(run.craft); ocean.u.uLamp.value.set(g.x, g.y + .6, g.z); ocean.u.uLampDir.value.set(Math.sin(h.heading), -.1, -Math.cos(h.heading)).normalize(); ocean.u.uLampOn.value = clamp(sky.night * 1.1 + sky.dark * .3 - .2, 0, 1) * .8;
+  headLight.position.copy(ocean.u.uLamp.value).addScaledVector(ocean.u.uLampDir.value, 2.2); headLight.target.position.copy(headLight.position).addScaledVector(ocean.u.uLampDir.value, 20); headLight.target.position.y += 2; headLight.intensity = ocean.u.uLampOn.value * 90;
   waterY.value = run.field.sample(g.x, g.z).base; scenery.update(run.route, run.s, cam.fresh); cam.fresh = false; scenery.animate(run, vdt); drawPickups(run); facade.emissiveIntensity = Math.max(sky.night, sky.dark * .7) * 1.5; glowMat.color.setScalar(.35 + Math.max(sky.night, sky.dark * .7) * 1.6);
   ocean.update(run.t, vdt, camera, g, run.field, run.swell);
   hurtFlash *= Math.exp(-3 * vdt); sayT = Math.max(0, sayT - vdt); if (game.mode === 'riding') hud();
