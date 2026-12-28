@@ -190,3 +190,4 @@ Drawing only; the game-logic script is byte-for-byte unchanged.
 - Rider: a body and helmet sculpted from distance functions, skinned to 15 bones, one draw call. Gear is drawn per pixel from the resting pose. Rivals beyond 22 m use a light model.
 - Rival looks (5 skis, 4 riders) and all materials are prepared on the title screen, because building one mid-ride took about 100 ms.
 - Frame rate, night storm in the city at 1080p, old and new measured back to back: high 58 before, 52 after; auto 59 at 1440x810.
+- Auto quality watches the game's own processor time. When that is the slow part it stays at level 2 or above, where the effects are on, because a plainer picture would not help.

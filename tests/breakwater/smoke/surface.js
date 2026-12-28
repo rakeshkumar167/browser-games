@@ -46,6 +46,10 @@ export default async ({ page, assert, opt }) => {
     assert.ok(o.skinned && o.verts > 5000, `${o.verts} vertices`); assert.ok(o.meshes === 1, `${o.meshes} meshes`); assert.ok(o.far < 1.5 && o.far > .5, `reach ${o.far}`); assert.ok(o.grip < .07, `hand off the grip by ${o.grip}`);
     o.len.forEach((l, i) => assert.ok(i % 2 ? Math.abs(l - .84) < .02 : Math.abs(l - .6) < .02, `limb ${i} ${l}`));
   });
+  await check('auto quality: keeps the effects when the processor is the slow part, and drops them when graphics are', async () => {
+    const o = await page.eval(() => { const q = __bw.quality, w = q.watch, slow = cpu => { q.set('auto'); for (let i = 0; i < 4000; i++) w.call(q, .03, cpu); return [q.index, __bw.post.on, __bw.mirror.on]; }; q.watch = () => {}; const cpu = slow(.02), gpu = slow(.004); q.watch = w; q.set('high'); return { cpu, gpu }; });
+    assert.ok(o.cpu[0] >= 2 && o.cpu[1] && o.cpu[2], `processor ${o.cpu}`); assert.equal(o.gpu[0], 0);
+  });
   await check('skin and waves let light through', async () => { const o = await page.eval(() => ({ skin: __bw.surf.kinds.skin !== undefined && /scatter/.test(__bw.surf.glsl), sea: /scatter/.test(__bw.ocean.mesh.material.fragmentShader) })); assert.ok(o.skin && o.sea, JSON.stringify(o)); });
   assert.equal(fails.length, 0, '\n' + fails.join('\n'));
 };

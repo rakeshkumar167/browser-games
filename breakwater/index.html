@@ -2211,16 +2211,20 @@ const LEVELS = [   // auto quality gives up resolution first, then spray, mesh d
   { scale: .6, spray: 900, mesh: .2, gpuN: 128 }, { scale: .75, spray: 1200, mesh: .45, gpuN: 128 }, { scale: .75, spray: 1500, mesh: .45, gpuN: 256 },
   { scale: .75, spray: 1500, mesh: 1, gpuN: 256 }, { scale: .75, spray: 3000, mesh: 1, gpuN: 256 }, { scale: 1, spray: 3000, mesh: 1, gpuN: 256 }];
 const quality = {
-  mode: 'auto', index: 5, samples: [], hold: 0, good: 0, wait: 15, tried: false,
+  mode: 'auto', index: 5, cpu: 0, samples: [], hold: 0, good: 0, wait: 15, tried: false,
   get level() { return ['low', 'low', 'medium', 'medium', 'high', 'high'][this.index]; },
   set(mode) { this.mode = mode; this.good = 0; this.wait = 15; this.tried = false; this.apply(mode === 'low' ? 0 : mode === 'medium' ? 3 : mode === 'high' ? 5 : COARSE ? 1 : 5); },
   apply(i) { this.index = i; const q = LEVELS[i]; ocean.setBands(q.gpuN); ocean.setMesh(q.mesh); spray.limit = q.spray; post.on = i >= 2; mirror.on = i >= 2; this.samples.length = 0; this.hold = 1.5; resize(); },
-  watch(dt) {
+  /** dt: seconds since the last frame; cpu: seconds of it spent in the game's own code. */
+  watch(dt, cpu = 0) {
+    this.cpu += (cpu - this.cpu) * .03;
     if (this.mode !== 'auto' || (this.hold -= dt) > 0 || document.hidden) return;
     this.samples.push(dt); if (this.samples.length < 120) return;
     const m = this.samples.sort((a, b) => a - b).slice(0, 117).reduce((a, b) => a + b) / 117; this.samples.length = 0;   // ignores rare hitches
+    const floor = this.cpu > .009 ? 2 : 0;      // when the processor is the slow part, a plainer picture would not help
+    if (m > .0178 && floor && this.index <= floor) { this.good = 0; return; }
     if (m > .0178) {      // a step up that failed doubles the wait before the next try
-      if (this.tried) this.wait = Math.min(240, this.wait * 2); this.tried = false; this.good = 0; if (this.index > 0) this.apply(Math.max(0, this.index - (m > .028 ? 2 : 1)));
+      if (this.tried) this.wait = Math.min(240, this.wait * 2); this.tried = false; this.good = 0; if (this.index > 0) this.apply(Math.max(floor, this.index - (m > .028 ? 2 : 1)));
     } else { this.good += m * 120; if (this.good > 8) this.tried = false; if (this.good > this.wait && this.index < (COARSE ? 2 : 5)) { this.good = 0; this.tried = true; this.apply(this.index + 1); } }
   }
 };
@@ -2516,10 +2520,10 @@ const DT = 1 / 60; let last = performance.now();
 function frame(now) {
   if (lost) return;
   requestAnimationFrame(frame);
-  const real = (now - last) / 1000, dt = Math.min(.1, Math.max(0, real)), moving = game.mode !== 'paused'; last = now;
+  const began = performance.now(), real = (now - last) / 1000, dt = Math.min(.1, Math.max(0, real)), moving = game.mode !== 'paused'; last = now;
   const run = game.run; if (moving) cine.update(Math.min(real, .1));
   if (moving) {
-    quality.watch(real); game.acc += dt * game.slow;
+    quality.watch(real, spent); game.acc += dt * game.slow;
     while (game.acc >= DT) { game.acc -= DT; game.me.snap(run.craft); for (const v of run.rivals) views.get(v.id)?.snap(v.craft); run.step(run.sandbox ? autopilot(run) : game.mode === 'riding' ? input.read() : IDLE, DT); for (const e of run.drainEvents()) game.event(e); }
     fx.time += dt * game.slow; for (const s of systems) { s.u.uNow.value = fx.time; s.u.uCam.value.copy(run.craft.vel); }
   }
@@ -2540,8 +2544,9 @@ function frame(now) {
   hurtFlash *= Math.exp(-3 * vdt); sayT = Math.max(0, sayT - vdt); if (game.mode === 'riding') hud();
   renderer.info.reset(); shade.near.value = sunLight.shadow.map?.texture ?? null; shade.far.value = wideSun.shadow.map?.texture ?? null; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   mirror.hide = [...far.shown(), ocean.mesh, dome, spray.mesh, smoke.mesh, bubble, ...(weather.rain ? [weather.rain] : []), ...rings.filter(r => r.visible)]; mirror.render(lerp(waterY.value, run.field.height(g.x, g.z), .7), dt);
-  const view = post.begin(); renderer.setRenderTarget(view); renderer.clear(); renderer.render(scene, camera); post.render(vdt);
+  const view = post.begin(); renderer.setRenderTarget(view); renderer.clear(); renderer.render(scene, camera); post.render(vdt); spent = (performance.now() - began) / 1000;
 }
+let spent = 0;
 /* ---------- Garage and settings ---------- */
 const TABS = { skis: 'Skis', up: 'Upgrades', paints: 'Paint', outfits: 'Outfit', helmets: 'Helmet' }, garage = { tab: 'skis', pick: null };
 function drawGarage() {
