@@ -172,7 +172,7 @@ Exact tuning numbers, model shapes, shader details, colours, music, and internal
 
 Drawing, sound and screens only; the game-logic script is byte-for-byte unchanged.
 
-- Finishing pass: edge smoothing (replaces MSAA, which cost about 8 ms at 1080p), glow, sun shafts, lens drops, speed blur. Low quality keeps only the smoothing.
+- Finishing pass: edge smoothing (replaces MSAA; turning that off took the heaviest scene from 38 to 58 fps), glow, sun shafts, lens drops, speed blur. Low quality keeps only the smoothing.
 - Far coast: 2.4 km tiles at least 1.5 km from the route, pushed aside if the route wanders towards them.
 - Slow motion: close kills, gunboats and big launches. It stretches real time only, has a cooldown, and is off with "Reduced camera shake", which also turns off the run intro and speed blur.
 - Score: layers follow fighting, speed and storms; it has its own on/off setting, stored as `breakwater-music`.
