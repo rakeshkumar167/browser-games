@@ -17,5 +17,13 @@ export default async ({ page, assert, opt }) => {
     assert.ok(o.n >= 5, `${o.n} tiles`); assert.ok(o.a >= -1 && o.b >= -1, `gap ${o.a} ${o.b}`); assert.equal(o.m, 9000);
   });
   await check('world: gulls fly near the rider', async () => { const n = await page.eval(() => __bw.far.birds.count); assert.ok(n > 5); });
+  await check('rider: kicks, flinches, brakes and turns the bars', async () => {
+    const o = await page.eval(async () => { go(); const me = __bw.game.me, wait = ms => new Promise(d => setTimeout(d, ms)); await wait(500); const foot = () => me.rider.joints.fR.clone(), chest = () => me.rider.joints.chest.clone(); const f0 = foot(); __bw.game.event({ type: 'kick', side: 1 }); await wait(150); const kick = foot().distanceTo(f0); await wait(900); const back = foot().distanceTo(f0); __bw.game.event({ type: 'hurt', amount: 20 }); await wait(60); const flinch = me.jolt.length(); await wait(1400); const calm = me.jolt.length(); const c0 = chest(); keys = { throttle: 0, brake: 1 }; await wait(700); const brake = chest().z - c0.z; keys = { steer: 1 }; await wait(600); return { kick, back, flinch, calm, brake, bars: me.ski.userData.bars.rotation.y, nozzle: me.ski.userData.nozzle.rotation.y }; });
+    assert.ok(o.kick > .25, `kick ${o.kick}`); assert.ok(o.back < .12, `foot returns ${o.back}`); assert.ok(o.flinch > .05 && o.calm < .02, `flinch ${o.flinch} ${o.calm}`); assert.ok(o.brake > .04, `brake ${o.brake}`); assert.ok(Math.abs(o.bars) > .1 && Math.abs(o.nozzle) > .1, 'bars and nozzle turn');
+  });
+  await check('rivals: react when shot, smoke when badly hurt, burn when sunk', async () => {
+    const o = await page.eval(async () => { go(); const wait = ms => new Promise(d => setTimeout(d, ms)); await wait(400); const v = r.addRival('racer', r.s + 22, r.lat + 4); await wait(150); const w = __bw.views.get(v.id), c = __bw.fx.count(); __bw.game.event({ type: 'hit', id: v.id, by: 'player', pos: v.craft.pos }); const jolt = w.jolt.length(); const hit = __bw.fx.count().ember - c.ember; v.craft.health = 8; await wait(400); const s0 = __bw.fx.count().smoke; await wait(500); const smoke = __bw.fx.count().smoke - s0; dmg(r, v, 999, 'player'); await wait(700); const f0 = __bw.fx.count().fire; await wait(500); return { jolt, hit, smoke, fire: __bw.fx.count().fire - f0 }; });
+    for (const k in o) assert.ok(o[k] > 0, `${k} ${o[k]}`);
+  });
   assert.equal(fails.length, 0, '\n' + fails.join('\n'));
 };
