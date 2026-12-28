@@ -1,0 +1,13 @@
+{
+  "org": "org_3K99sOlzFzrMrdzSL3EnBGmy9C1",
+  "app": "browser-arcade",
+  "id": "app_sk_ntRaNCGJN4KWRihhiWpfRg",
+  "name": "browser-arcade",
+  "type": "app",
+  "sources": {
+    "cloudrun/web": {
+      "path": ".",
+      "dockerfile": "Dockerfile"
+    }
+  }
+}
