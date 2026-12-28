@@ -167,3 +167,13 @@ Exact tuning numbers, model shapes, shader details, colours, music, and internal
 - Rivals do about 60% of the player's weapon damage.
 - Frame rate at 1080p on the MacBook (Radeon 555X), night storm in the city, 40 s each: high 49 fps, medium 60, low 60, auto 58.
 - Ten-minute soak: median frame time 16.6-16.7 ms, 17.6 km, one world shift, no memory growth. Real phones not measured.
+
+## Cinematic pass (2026-12-28)
+
+Drawing, sound and screens only; the game-logic script is byte-for-byte unchanged.
+
+- Finishing pass: edge smoothing (replaces MSAA, which cost about 8 ms at 1080p), glow, sun shafts, lens drops, speed blur. Low quality keeps only the smoothing.
+- Far coast: 2.4 km tiles at least 1.5 km from the route, pushed aside if the route wanders towards them.
+- Slow motion: close kills, gunboats and big launches. It stretches real time only, has a cooldown, and is off with "Reduced camera shake", which also turns off the run intro and speed blur.
+- Score: layers follow fighting, speed and storms; it has its own on/off setting, stored as `breakwater-music`.
+- Frame rate, night storm in the city at 1080p: high 58 fps, low 60, auto 58 at the top level.
