@@ -177,3 +177,16 @@ Drawing, sound and screens only; the game-logic script is byte-for-byte unchange
 - Slow motion: close kills, gunboats and big launches. It stretches real time only, has a cooldown, and is off with "Reduced camera shake", which also turns off the run intro and speed blur.
 - Score: layers follow fighting, speed and storms; it has its own on/off setting, stored as `breakwater-music`.
 - Frame rate, night storm in the city at 1080p: high 58 fps, low 60, auto 58 at the top level.
+
+## Surfaces and light (2026-12-28)
+
+Drawing only; the game-logic script is byte-for-byte unchanged.
+
+- The scene is drawn into a half-float target; the film curve is applied last, in the finishing pass, so lamps, fire and sun glints stay above white and glow.
+- `surf`: one procedural texture array, 12 materials. Each holds relief (normal), roughness and occlusion, and is applied by position, so no model needs texture coordinates.
+- `shade`: two sun or moon shadow maps, 12 m around the rider and 150 m around the scene. Shadows soften with distance from the caster and also fall on the water.
+- `mirror`: the world redrawn from below the water at 36% size. Low quality uses the older box reflections and has no occlusion, glow or shadows.
+- Light passes through wave crests, skin and leaves (`scatter`).
+- Rider: a body and helmet sculpted from distance functions, skinned to 15 bones, one draw call. Gear is drawn per pixel from the resting pose. Rivals beyond 22 m use a light model.
+- Rival looks (5 skis, 4 riders) and all materials are prepared on the title screen, because building one mid-ride took about 100 ms.
+- Frame rate, night storm in the city at 1080p, old and new measured back to back: high 58 before, 52 after; auto 59 at 1440x810.
