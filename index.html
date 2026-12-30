@@ -25,8 +25,8 @@
   h1 small{display:block;font-size:.34em;color:var(--cyan);letter-spacing:6px;margin-top:10px;
     text-shadow:2px 2px 0 #0a3a66}
   @keyframes bob{50%{transform:translateY(-6px)}}
-  .cards{display:flex;gap:clamp(16px,3vw,40px);flex-wrap:wrap;justify-content:center;width:100%;max-width:1240px}
-  .card{--c:var(--gold);text-decoration:none;flex:1 1 260px;max-width:400px;cursor:pointer;background:rgba(10,5,35,.82);
+  .cards{display:flex;gap:clamp(16px,3vw,40px);flex-wrap:wrap;justify-content:center;width:100%;max-width:1480px}
+  .card{--c:var(--gold);text-decoration:none;flex:1 1 230px;max-width:400px;cursor:pointer;background:rgba(10,5,35,.82);
     border:4px solid #3b2a6e;padding:14px;position:relative;text-align:center;
     box-shadow:6px 6px 0 #000;transition:transform .12s,border-color .12s,box-shadow .12s}
   .card.sel{border-color:var(--c);transform:translate(-3px,-5px) scale(1.02);
@@ -90,10 +90,17 @@
       <p>Endless jet ski survival.<br>Ride the swell. Sink the rest.</p>
       <div class="keys"><b>↑</b> RIDE &nbsp; <b>←</b><b>→</b> STEER &nbsp; <b>SPACE</b> FIRE</div>
     </a>
+    <a class="card" id="c3" href="emberwing/index.html" style="--c:#ff5a4d" data-i="3">
+      <span class="badge">FREE FLIGHT</span>
+      <canvas width="160" height="90" id="art3"></canvas>
+      <h2>EMBERWING</h2>
+      <p>Be the dragon.<br>Fly a land without end.</p>
+      <div class="keys"><b>WASD</b> STEER &nbsp; <b>SPACE</b> BEAT &nbsp; <b>F</b> FIRE</div>
+    </a>
   </div>
 
   <div class="start">PRESS ENTER TO START</div>
-  <div class="help"><b>← →</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> / <b>SPACE</b> PLAY &nbsp;·&nbsp; <b>1</b> <b>2</b> <b>3</b> QUICK PICK</div>
+  <div class="help"><b>← →</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> / <b>SPACE</b> PLAY &nbsp;·&nbsp; <b>1</b> <b>2</b> <b>3</b> <b>4</b> QUICK PICK</div>
   <div id="pad"><button data-k="l">◀</button><button class="go" data-k="go">START</button><button data-k="r">▶</button></div>
 </main>
 
@@ -139,7 +146,8 @@ const rnd = (a,b)=>a+Math.random()*(b-a);
 const a0 = document.getElementById('art0').getContext('2d');
 const a1 = document.getElementById('art1').getContext('2d');
 const a2 = document.getElementById('art2').getContext('2d');
-a0.imageSmoothingEnabled = a1.imageSmoothingEnabled = a2.imageSmoothingEnabled = false;
+const a3 = document.getElementById('art3').getContext('2d');
+a0.imageSmoothingEnabled = a1.imageSmoothingEnabled = a2.imageSmoothingEnabled = a3.imageSmoothingEnabled = false;
 const stars1 = Array.from({length:30}, () => ({x:rnd(0,160), y:rnd(0,90), v:rnd(.3,1.4)}));
 const clouds = Array.from({length:6}, () => ({x:rnd(0,160), y:rnd(5,75), w:rnd(18,36), v:rnd(.2,.5)}));
 let bullets = [];
@@ -204,6 +212,29 @@ function art2(t, dt){
   a2.fillStyle = '#dff3f5'; foam.forEach(f => a2.fillRect(f.x|0, f.y|0, 2, 2)); for (let x=0;x<160;x+=2) if (Math.sin(x*.4+t/300) > .5) a2.fillRect(x, 67+wave(x,1), 2, 1);
 }
 
+// dragon: body stays put, wings swap between three poses
+const DRAKE = [
+  '...............hh.....',
+  '..............hrrr....',
+  '.............rrryrrr..',
+  '.............rrrrrrrr.',
+  'r...........rrr..k.k..',
+  'rr.........rrrr.......',
+  '.rrr....rrrrrrb.......',
+  '..rrrrrrrrrrrbb.......',
+  '....rrrrrrrbbb........',
+  '.......dd..dd.........'], DRAKEP = {h:'#f3e0b0', r:'#d8322a', y:'#ffe14a', k:'#fff', b:'#ffb35a', d:'#8a1a1a'};
+let embers = [];
+function art3(t, dt){
+  const g = a3.createLinearGradient(0,0,0,90); g.addColorStop(0,'#2b1b52'); g.addColorStop(.6,'#d8584a'); g.addColorStop(1,'#ffc46a');
+  a3.fillStyle = g; a3.fillRect(0,0,160,90); a3.fillStyle = '#fff0b8'; a3.beginPath(); a3.arc(118,50,9,0,7); a3.fill();
+  [['#7a3a5e',.006,52,20,.045],['#45244a',.014,62,16,.07],['#1e1230',.03,74,10,.1]].forEach(([c,v,y,h,f]) => { a3.fillStyle = c; for (let x=0;x<160;x+=2){ const q=(x+t*v)*f; a3.fillRect(x, y-Math.abs(Math.sin(q)+.5*Math.sin(q*2.3+1))*h|0, 2, 90); } });
+  const s = Math.sin(t/210), x = 50, y = 30 + Math.sin(t/210+2)*3 | 0; px(a3, DRAKE, DRAKEP, x, y, 2);
+  a3.fillStyle = '#a81f22'; for (let i=0;i<13;i++) a3.fillRect(x+16-i, y+12-(i*s*2.1|0)-(s<0?0:4), 9-(i*.5|0), 3); a3.fillStyle = '#ff7a4a'; for (let i=0;i<13;i+=4) a3.fillRect(x+16-i, y+12-(i*s*2.1|0)-(s<0?0:4), 2, 3);
+  if (t % 3200 < 1100 && Math.random() < dt*.08) embers.push({x:x+43, y:y+8, vx:rnd(.05,.12), vy:rnd(-.02,.03), l:1});
+  embers = embers.filter(e => { e.x += e.vx*dt; e.y += e.vy*dt; e.l -= dt*.0016; return e.l > 0; }); embers.forEach(e => { a3.fillStyle = e.l>.6?'#fff2a0':e.l>.3?'#ffa030':'#d83a20'; const q = 2+(1-e.l)*5|0; a3.fillRect(e.x|0, e.y|0, q, q); });
+}
+
 // ---------- animated background: synthwave grid + stars ----------
 const bg = document.getElementById('bg'), b = bg.getContext('2d');
 let W, H, stars = [];
@@ -244,7 +275,7 @@ function drawBg(t){
 let last = performance.now();
 function frame(t){
   const dt = Math.min(50, t-last); last = t;
-  drawBg(t); art0(t); art1(t, dt); art2(t, dt);
+  drawBg(t); art0(t); art1(t, dt); art2(t, dt); art3(t, dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -292,6 +323,7 @@ addEventListener('keydown', e => {
   else if (e.code==='Digit1') { select(0); }
   else if (e.code==='Digit2') { select(1); }
   else if (e.code==='Digit3') { select(2); }
+  else if (e.code==='Digit4') { select(3); }
 });
 cards.forEach((c,i) => {
   c.addEventListener('mouseenter', () => select(i));

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Emberwing</title>
+<meta name="description" content="Fly a dragon over an endless land of mountains, fjords and cloud.">
+<meta name="theme-color" content="#0b0a09">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Spectral:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="A dragon in flight over mountains"></canvas>
+<div class="bars" aria-hidden="true"></div>
+
+<div id="marks" aria-hidden="true"></div>
+<section id="hud" aria-label="Flight">
+  <div class="compass" aria-hidden="true"><div id="needle"></div></div>
+  <div class="tally"><span id="score">0</span><small id="downed">0 dragons down</small></div>
+  <dl>
+    <div><dt>Speed</dt><dd><span id="speed">0</span><small>km/h</small></dd></div>
+    <div><dt>Height</dt><dd><span id="alt">0</span><small>m</small></dd></div>
+    <div><dt>Flown</dt><dd><span id="dist">0</span><small>km</small></dd></div>
+  </dl>
+  <div class="breath" title="Sprint strength"><i id="breath"></i></div>
+  <p class="hint"><b>W A S D</b> steer <b>Space</b> beat harder <b>Shift</b> dive <b>F</b> hold for fire <b>C</b> camera</p>
+</section>
+
+<div id="touch"><button data-hold="fire">Fire</button><button data-hold="tuck">Dive</button><button data-hold="sprint">Beat</button><button data-act="view">View</button><button data-act="pause">Pause</button></div>
+<div id="toast" role="status"></div>
+
+<section id="title">
+  <h1>Emberwing</h1>
+  <p>The land has no edge. Neither do you.</p>
+  <button data-act="start">Take wing</button>
+  <p id="record"></p>
+  <a class="back" href="../index.html">Back to the arcade</a>
+</section>
+
+<section id="pause">
+  <h2>Resting on the wind</h2>
+  <table>
+    <tr><th>W S or ↑ ↓</th><td>Climb, descend</td><th>C</th><td>Camera</td></tr>
+    <tr><th>A D or ← →</th><td>Bank and turn</td><th>T</th><td>Move time on</td></tr>
+    <tr><th>Space</th><td>Beat harder</td><th>V</th><td>Change hide</td></tr>
+    <tr><th>Shift</th><td>Fold wings, dive</td><th>G</th><td>Let the dragon steer</td></tr>
+    <tr><th>Q</th><td>Slow down</td><th>H</th><td>Hide display</td></tr>
+    <tr><th>F, R</th><td>Fire, roar</td><th>I</th><td>Invert climb</td></tr>
+    <tr><th>Mouse drag</th><td>Look around</td><th>M, N</th><td>Sound, music only</td></tr>
+  </table>
+  <p class="prey">Other dragons roam ahead of you. Turn towards one until its mark lights up, then hold F.<br>Whelp 50, Drake 100, Greatwing 250, Elder 600.</p>
+  <div class="row"><button data-act="pause">Fly on</button><button data-act="mute" id="mute">Sound on</button><button data-act="music" id="music">Music on</button><a href="../index.html">Back to the arcade</a></div>
+</section>
+
+<section id="load"><h1>Emberwing</h1><div id="bar"></div><p id="loadText">Waking</p></section>
+<script>
+  // Modules do not load from file://, so say what to do instead of showing a blank page.
+  if (location.protocol === 'file:') { document.getElementById('bar').style.display = 'none'; document.getElementById('loadText').innerHTML = 'This game is made of several files, so it needs a local server.<br>In the browser-games folder run <code>python3 -m http.server 8000</code><br>then open <code>localhost:8000/emberwing/</code>'; }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

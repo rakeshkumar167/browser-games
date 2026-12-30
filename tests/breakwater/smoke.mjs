@@ -1,5 +1,5 @@
 // Runs a scenario against the real game in headless Chrome, with no added packages.
-// node tests/breakwater/smoke.mjs <scenario> [--query=debug] [--timeout=60] [--headed] [--size=1280x720]
+// node tests/breakwater/smoke.mjs <scenario> [--game=breakwater] [--query=debug] [--timeout=60] [--headed] [--size=1280x720]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -10,8 +10,9 @@ import assert from 'node:assert/strict';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const [name, ...rest] = process.argv.slice(2);
-const opt = Object.fromEntries(rest.map(a => { const [k, v = '1'] = a.replace(/^--/, '').split('='); return [k, v]; }));
+const opt = Object.fromEntries(rest.map(a => { const [, k, v = '1'] = a.match(/^--([^=]+)=?(.*)$/s); return [k, v || '1']; }));
 const [width, height] = (opt.size || '1280x720').split('x').map(Number);
+const game = opt.game || 'breakwater';
 const shots = process.env.BW_SHOTS || join(tmpdir(), 'breakwater-shots');
 mkdirSync(shots, { recursive: true });
 
@@ -25,7 +26,7 @@ const server = createServer((q, r) => {
   r.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream' }); r.end(readFileSync(f));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}`;
+const base = opt.site || `http://127.0.0.1:${server.address().port}`;   // --site=https://... tests a published copy
 
 const profile = mkdtempSync(join(tmpdir(), 'bw-chrome-'));
 const bin = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -86,8 +87,8 @@ try {
   session = (await send('Target.attachToTarget', { targetId: targetInfos.find(t => t.type === 'page').targetId, flatten: true }, undefined)).sessionId;
   await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Log.enable')]);
   if (!opt.headed) await page.size(width, height);
-  const scenario = (await import(`./smoke/${name}.js`)).default;
-  await page.goto(`/breakwater/index.html?${opt.query || 'debug'}`);
+  const scenario = (await import(`../${game}/smoke/${name}.js`)).default;
+  await page.goto(`/${game}/index.html?${opt.query || 'debug'}`);
   await scenario({ page, assert, opt });
   finish();
 } catch (e) { finish(e); }

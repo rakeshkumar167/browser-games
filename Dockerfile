@@ -6,3 +6,4 @@ COPY index.html /usr/share/nginx/html/index.html
 COPY bite-club /usr/share/nginx/html/bite-club
 COPY cloudbreaker /usr/share/nginx/html/cloudbreaker
 COPY breakwater /usr/share/nginx/html/breakwater
+COPY emberwing /usr/share/nginx/html/emberwing
