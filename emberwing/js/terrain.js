@@ -36,14 +36,25 @@ export function createTerrain(renderer, scene, quads = 16) {
 
   // --- map refresh ---
   const levels = Array.from({ length: LEVELS }, (_, k) => ({ k, size: 2 * HALF * 2 ** k, cx: 0, cz: 0, layer: k }));
-  let spare = LEVELS, job = null, sunTurn = 0;
+  let spare = LEVELS, job = null; const sunWas = Array.from({ length: LEVELS }, () => new THREE.Vector3());
   const strip = (rt, i, n, w) => { rt.scissor.set(0, Math.floor(i * w / n), w, Math.ceil(w / n)); };
-  const NH = 8, NN = 3;
+  const NH = 8, NN = 3, gl = renderer.getContext(), from = gl.createFramebuffer(), to = gl.createFramebuffer();
+  /** Most of a moved map is known already: copies that part from the old layer and works out only the new edges. */
+  function shift(l, dx, dz) {
+    const tex = renderer.properties.get(hRT.texture).__webglTexture, w = TEX - Math.abs(dx), h = TEX - Math.abs(dz), x = Math.max(0, dx), z = Math.max(0, dz), X = Math.max(0, -dx), Z = Math.max(0, -dz);
+    renderer.state.setScissorTest(false); renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, spare); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, l.layer);
+    gl.blitFramebuffer(x, z, x + w, z + h, X, Z, X + w, Z + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    if (dx) { hRT.scissor.set(dx > 0 ? w : 0, 0, Math.abs(dx), TEX); draw(renderer, hMat, hRT, spare); } if (dz) { hRT.scissor.set(0, dz > 0 ? h : 0, TEX, Math.abs(dz)); draw(renderer, hMat, hRT, spare); }
+  }
   function work() {                                                     // one strip of one map
     const l = job.l, i = job.i++;
-    if (i < NH) { hMat.uniforms.uO.value.set(job.cx - l.size / 2, job.cz - l.size / 2); hMat.uniforms.uSize.value = l.size; strip(hRT, i, NH, TEX); draw(renderer, hMat, hRT, spare); return; }
+    if (i < NH) {
+      hMat.uniforms.uO.value.set(job.cx - l.size / 2, job.cz - l.size / 2); hMat.uniforms.uSize.value = l.size; const px = l.size / TEX, dx = (job.cx - l.cx) / px, dz = (job.cz - l.cz) / px;
+      if (i === 0 && l.ready && Math.abs(dx) + Math.abs(dz) < TEX / 4) { shift(l, dx, dz); job.i = NH; return; }
+      strip(hRT, i, NH, TEX); draw(renderer, hMat, hRT, spare); return;
+    }
     nMat.uniforms.uLayer.value = spare; nMat.uniforms.uSize.value = l.size; strip(nRT, i - NH, NN, TEX); draw(renderer, nMat, nRT, spare);
-    if (job.i === NH + NN) { const old = l.layer; l.layer = spare; spare = old; l.cx = job.cx; l.cz = job.cz; job = null; place(); sun(l.k); }
+    if (job.i === NH + NN) { const old = l.layer; l.layer = spare; spare = old; l.cx = job.cx; l.cz = job.cz; l.ready = true; job = null; place(); sun(l.k); }
   }
   const aim = (l, c, vel) => { const g = 4 * 2 ** l.k, s = Math.hypot(vel[0], vel[2]) || 1, lead = Math.min(18 * 2 ** l.k, s * 4) / s; return [Math.round((c[0] + vel[0] * lead) / g) * g, Math.round((c[2] + vel[2] * lead) / g) * g]; };
   let ox = 0, oz = 0;
@@ -51,7 +62,7 @@ export function createTerrain(renderer, scene, quads = 16) {
   const sunAt = levels.map(() => [0, 0]);
   const placeSun = () => levels.forEach(l => U.uSunLvl.value[l.k].set(sunAt[l.k][0] - l.size / 2 - ox, sunAt[l.k][1] - l.size / 2 - oz, 1 / l.size, 0));
   function sun(k) {
-    const l = levels[k]; sunAt[k] = [l.cx, l.cz]; placeSun();
+    const l = levels[k]; sunAt[k] = [l.cx, l.cz]; sunWas[k].copy(U.uSunDir.value); placeSun();
     sMat.uniforms.uK.value = k; sMat.uniforms.uC.value.set(l.cx - l.size / 2 - ox, l.cz - l.size / 2 - oz); sMat.uniforms.uSize.value = l.size;
     sRT.scissor.set(0, 0, SUNRES, SUNRES);
     const keep = U.uSunH.value; U.uSunH.value = null; draw(renderer, sMat, sRT, k); U.uSunH.value = keep;
@@ -64,7 +75,7 @@ export function createTerrain(renderer, scene, quads = 16) {
     const next = () => { if (job) return true; let worst = 1, pick = null; for (const l of levels) { const off = Math.max(Math.abs(c[0] - l.cx), Math.abs(c[2] - l.cz)) / (24 * 2 ** l.k); if (off > worst) { worst = off; pick = l; } } if (pick) { const [cx, cz] = aim(pick, c, vel); job = { l: pick, cx, cz, i: 0, rush: worst > 1.5 }; } return !!job; };
     const n = next() ? (job.rush ? 3 : 1) : 0;
     for (let i = 0; i < n && next(); i++) work();
-    if (!n) sun(sunTurn = (sunTurn + 1) % LEVELS);
+    if (!n) { let k = 0, most = 0; sunWas.forEach((d, i) => { const a = d.distanceToSquared(U.uSunDir.value); if (a > most) { most = a; k = i; } }); if (most > .004 ** 2) sun(k); }      // the sun creeps: redo a map only once its light has turned a little
   }
 
   // --- drawing ---

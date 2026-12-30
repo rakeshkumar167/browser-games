@@ -1,1 +1,4 @@
 .DS_Store
+
+# Music samples for the listening page: 38 MB, rebuilt by hand, not part of the game
+tests/emberwing/audio/listen/*.m4a

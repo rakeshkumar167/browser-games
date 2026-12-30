@@ -1,6 +1,6 @@
 // Pictures for judging the look: node tests/breakwater/smoke.mjs look --game=emberwing [--only=title,chase]
 export default async ({ page, opt }) => {
-  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000);
+  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000); await page.eval(() => { __ew.easy = true; });
   const fly = () => page.eval(() => { if (__ew.mode === 'title') __ew.act.start(); __ew.auto = true; document.body.classList.add('bare'); });
   /** Finds a place whose height is in range, and flies low over it. */
   const over = (lo, hi, up) => page.eval((lo, hi, up) => { const e = __ew; for (let i = 0; i < 4000; i++) { const x = e.s.pos[0] + Math.cos(i) * i * 6, z = e.s.pos[2] + Math.sin(i) * i * 6, h = e.terrainHeight(x, z); if (h > lo && h < hi && Math.abs(e.terrainHeight(x + 60, z) - h) < 25) { e.jump(x, h + up, z, i); return h; } } }, lo, hi, up);

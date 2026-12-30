@@ -1,11 +1,11 @@
 // Real key presses, every camera, pause, hides, then a fast flight across several world shifts.
 export default async ({ page, assert }) => {
-  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000);
+  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000); await page.eval(() => { __ew.easy = true; });
   const st = () => page.eval(() => ({ mode: __ew.mode, bank: __ew.s.bank, y: __ew.s.pos[1], v: __ew.s.speed, view: __ew.eye.view, hide: __ew.dragon.hideIndex, glow: __ew.dragon.glow, ox: __ew.origin.x, oz: __ew.origin.z, mem: { ...__ew.renderer.info.memory } }));
   const tap = async c => { await page.key('down', c); await page.key('up', c); await page.sleep(120); }, hold = async (c, ms) => { await page.key('down', c); await page.sleep(ms); const r = await st(); await page.key('up', c); return r; };
   await tap('Enter'); assert.equal((await st()).mode, 'fly');
   assert.ok((await hold('KeyD', 900)).bank > .5, 'D banks right'); assert.ok((await hold('ArrowLeft', 1300)).bank < -.4, 'left banks left');
-  let a = await st(); assert.ok((await hold('KeyW', 2500)).y > a.y + 15, 'W climbs'); a = await st(); const f = await hold('KeyF', 700); assert.ok(f.glow > .7, 'fire'); await page.shot('fire');
+  let a = await st(); assert.ok((await hold('ArrowDown', 2500)).y > a.y + 15, 'down climbs'); a = await st(); const f = await hold('KeyF', 700); assert.ok(f.glow > .7, 'fire'); await page.shot('fire');
   const h = (await st()).hide; await tap('KeyV'); assert.notEqual((await st()).hide, h);
   for (const v of [1, 2, 3, 0]) { await tap('KeyC'); assert.equal((await st()).view, v); await page.sleep(500); if (v) await page.shot('view' + v); }
   await tap('KeyT'); await tap('KeyR'); await tap('KeyM'); await tap('KeyM'); await tap('KeyH'); await tap('KeyH');

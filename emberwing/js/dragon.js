@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { U, LIB, mat, pass, draw, target } from './lib.js';
 import { clamp, smoothstep } from './height.js';
+import { unrotate } from './flight.js';
 import { sculptDragon, BONES, JAW, HEAD, neckId, tailId, legId } from './sculpt.js';
 import { createWings } from './wings.js';
 
@@ -103,22 +104,24 @@ export function createDragon(renderer, kit = null, land = null) {
   }
 
   // --- secondary motion: every joint is a damped spring dragged by the body's own turning ---
-  const spring = n => Array.from({ length: n }, () => ({ x: 0, y: 0, vx: 0, vy: 0 })), tail = spring(tailId.length), neck = spring(neckId.length), legs = spring(4); let jaw = 0, jawT = 0, glow = 0, lastW = [0, 0, 0], roar = 0;
+  const spring = n => Array.from({ length: n }, () => ({ x: 0, y: 0, vx: 0, vy: 0 })), tail = spring(tailId.length), neck = spring(neckId.length), legs = spring(4); let gaze = null, jaw = 0, jawT = 0, glow = 0, lastW = [0, 0, 0], roar = 0;
   function step(s, input, dt, skin = true) {
     const aw = s.w.map((v, i) => clamp((v - lastW[i]) / dt, -9, 9)); lastW = s.w.slice(); const load = clamp(s.load - 1, -1.5, 3), beat = Math.cos(s.flapPhase) * s.flapAmp;
     const go = (j, tx, ty, k, c, px, py) => { j.vx += ((tx - j.x) * k - j.vx * c + px) * dt; j.vy += ((ty - j.y) * k - j.vy * c + py) * dt; j.x = clamp(j.x + j.vx * dt, -.55, .55); j.y = clamp(j.y + j.vy * dt, -.55, .55); };
     tail.forEach((j, i) => { const f = (i + 1) / tail.length, up = i ? tail[i - 1] : { x: 0, y: 0, vx: 0, vy: 0 }; go(j, .55 * up.x - .012 * load * (1 - f) + .010 * beat - .008, .55 * up.y + s.w[1] * .10 + .016 * Math.sin(s.time * 1.25 - i * .62), 58 - 30 * f, 5.2, -aw[0] * .35 - up.vx * 1.8 * f - load * .7 * f - s.w[0] * 3, -aw[1] * .45 - up.vy * 1.8 * f + s.w[1] * 2.2); });
-    const look = clamp(-s.bank * .20 + (input.lookYaw || 0) * .2, -.2, .2), dip = -.030 + clamp(s.climb * .06, -.05, .05); neck.forEach((j, i) => go(j, dip * (i < 3 ? -1.5 : 1.35) - s.w[0] * .07 + .010 * beat, look * (.5 + i * .12), 46, 9, -aw[0] * .10 + load * .25, 0));
+    // input.gaze: a direction in the world to turn the head to, as far as the neck allows
+    gaze = input.gaze || null; const g = gaze && unrotate(s.q, gaze), look = g ? clamp(Math.atan2(-g[0], -g[2]), -1.05, 1.05) / 4.8 : clamp(-s.bank * .20, -.2, .2), lift = g ? clamp(Math.atan2(g[1], Math.hypot(g[0], g[2])), -.8, .8) / neck.length : 0, dip = -.030 + clamp(s.climb * .06, -.05, .05); neck.forEach((j, i) => go(j, dip * (i < 3 ? -1.5 : 1.35) + lift - s.w[0] * .07 + .010 * beat, look * (.5 + i * .12), 46, 9, -aw[0] * .10 + load * .25, 0));
     legs.forEach((j, i) => go(j, (s.touch ? -.7 * s.touch : 0) + (input.brake ? -.35 : 0) + .02 * Math.sin(s.time * 1.7 + i), 0, 34, 5, -load * .9 - aw[0] * .3, aw[2] * .15)); 
     roar = Math.max(0, roar - dt); jawT = Math.max(input.fire ? .52 : 0, roar > 0 ? .62 : 0, .035 + .02 * Math.sin(s.time * 1.1)); jaw += (jawT - jaw) * (1 - Math.exp(-dt * 11)); glow += ((input.fire ? 1 : 0) - glow) * (1 - Math.exp(-dt * (input.fire ? 7 : 2.2))); if (skin) wings.step(s, dt);
   }
-  const mouth = new THREE.Vector3(), aim = new THREE.Vector3(), q0 = new THREE.Quaternion();
+  const mouth = new THREE.Vector3(), aim = new THREE.Vector3(), q1 = new THREE.Vector3(), q0 = new THREE.Quaternion();
   function update(s, origin, fog, sceneZ, k = 1) {
     root.position.set(s.pos[0] * k - origin.x, s.pos[1] * k, s.pos[2] * k - origin.z); root.scale.setScalar(k); root.quaternion.set(...s.q);
     tailId.forEach((b, i) => bones[b].rotation.set(tail[i].x, tail[i].y, 0)); neckId.forEach((b, i) => bones[b].rotation.set(neck[i].x, neck[i].y, neck[i].y * .25)); bones[HEAD].rotation.x += .10 + jaw * .22; bones[JAW].rotation.x = -jaw;
     legId.forEach((l, i) => l.forEach((ids, k) => { const j = legs[i * 2 + k]; bones[ids[0]].rotation.set(j.x * .8, j.y * .4, 0); bones[ids[1]].rotation.x = -j.x * .9; bones[ids[2]].rotation.x = j.x * 1.1; }));
     wings.update(s); root.updateMatrixWorld(true); own.uGlow.value = glow * (.8 + .2 * Math.sin(s.time * 31)); own.uFog.value = fog; own.uSceneZ.value = sceneZ;
     bones[HEAD].getWorldQuaternion(q0); mouth.set(0, -.10, -1.75).applyMatrix4(bones[HEAD].matrixWorld); aim.set(0, -.10, -1).applyQuaternion(q0).normalize();
+    if (gaze) { const to = q1.set(...gaze), off = aim.angleTo(to); aim.lerp(to, Math.min(1, .5 / Math.max(off, .01))).normalize(); }      // the breath bends the rest of the way
   }
   let hide = 0; function wear(i) { hide = ((i % HIDES.length) + HIDES.length) % HIDES.length; const h = HIDES[hide]; paint(h); return h; }
   function paint(h) { own.uBack.value.set(...h.back); own.uSide.value.set(...h.side); own.uBelly.value.set(...h.belly); own.uSkinC.value.set(...h.skin); own.uEye.value.set(...h.eye); own.uFire.value.set(...(h.fire || [1, .36, .07])); } wear(0);

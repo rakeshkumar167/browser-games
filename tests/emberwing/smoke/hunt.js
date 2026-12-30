@@ -1,6 +1,6 @@
 // Fire, prey and points in the real game: node tests/breakwater/smoke.mjs hunt --game=emberwing "--query=debug&scale=1"
 export default async ({ page, assert }) => {
-  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000);
+  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000); await page.eval(() => { __ew.easy = true; });
   await page.eval(() => { __ew.act.start(); __ew.day = .36; __ew.auto = true; });
   const tick = (n, draw = 1) => page.eval((n, d) => { const e = __ew; e.hold = true; for (let i = 0; i < n; i++) { e.advance(1 / 60); if (i % d === 0 || i > n - 12) e.picture(1 / 60); } }, n, draw), go = () => page.eval(() => { __ew.hold = false; });
   /** Moves to land whose height and forest suit, flying level at `up` metres. */
@@ -16,6 +16,6 @@ export default async ({ page, assert }) => {
     await page.eval(t => { const e = __ew, s = e.s; e.jump(s.pos[0], 420, s.pos[2], 0); e.force.fire = false; const r = e.hunt.rivals[0]; for (const q of e.hunt.rivals) { q.state = 'gone'; q.wait = q === r ? 0 : 60; } e.advance(1 / 60); const T = [[.42, 1], [.75, 2], [1.15, 4], [1.9, 8]][t]; r.tier = t; r.k = T[0]; r.hp = T[1]; r.coat = .2 + .5 * (t % 2); e.rivals.dress(r); const p = e.s.pos; r.s.pos = [(p[0] + 7 + 6 * T[0]) / r.k, (p[1] + 2) / r.k, (p[2] - 34 - 6 * T[0]) / r.k]; r.s.vel = e.s.vel.map(x => x / Math.sqrt(r.k)); r.s.q = e.s.q.slice(); r.goal = [0, 200, 0]; r.turn = 9; }, t);
     await tick(20); const s0 = await page.eval(() => { __ew.force.fire = true; return __ew.hunt.score; }); let s1 = s0; let n = 0; for (; n < 90 && s1 === s0; n++) { await page.eval(() => { const e = __ew, r = e.hunt.rivals[0], s = e.s, d = r.pos.map((x, i) => x - s.pos[i]), w = Math.atan2(d[0], -d[2]) - Math.atan2(s.vel[0], -s.vel[2]), c = (a, b, x) => Math.max(a, Math.min(b, x)); if (r.state !== 'alive') return; e.force.roll = c(-1, 1, Math.atan2(Math.sin(w), Math.cos(w)) * 2.2); e.force.pitch = c(-1, 1, Math.atan2(d[1], Math.hypot(d[0], d[2])) * 1.8); e.force.sprint = Math.hypot(...d) > 150; }); await tick(10, 5); s1 = await page.eval(() => __ew.hunt.score); } await page.eval(() => { __ew.force.fire = false; });  console.log('tier', t, 'score', s0, '->', s1, 'after', (n / 6).toFixed(1), 's'); assert.equal(s1 - s0, [50, 100, 250, 600][t], 'shot down');
   }
-  assert.ok(await page.eval(() => +localStorage.getItem('emberwing-score') > 0), 'best score kept'); await go();
+  assert.ok(await page.eval(() => +localStorage.getItem('emberwing-score-easy') > 0), 'best score kept'); await go();
   const birdsHit = await page.eval(() => { const e = __ew; let n = 0; for (const f of e.birds.flocks) { const b = f.own.find(b => b.state === 'fly'); if (b) n += e.birds.burn(b.p, b.p, 2).length; } return n; }); assert.ok(birdsHit > 0); await page.sleep(600); assert.equal(await page.eval(() => document.getElementById('score').textContent), '1,000');
 };

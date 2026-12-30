@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emberwing listening room</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Spectral:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root { --bone: #f3e9d8; --dim: #b5a996; --ember: #ff9a4a; --ground: #12100e; --line: #35302a; --cut: 'Cinzel', Georgia, serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--bone); font: 300 17px/1.5 'Spectral', Georgia, serif; padding: 48px 24px 150px; }
+main { max-width: 980px; margin: auto; }
+h1, h2 { font-family: var(--cut); font-weight: 400; margin: 0; } h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.1; } h2 { font-size: 26px; margin: 52px 0 4px; }
+p { margin: 10px 0; max-width: 64ch; } .sub { color: var(--dim); margin: 0 0 12px; }
+button { font: 500 14px/1 var(--cut); color: var(--bone); background: none; border: 1px solid #6b6256; padding: 11px 14px; cursor: pointer; } button:hover { border-color: var(--bone); } :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.t { display: grid; grid-template-columns: 48px minmax(0, 250px) minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 13px 0; border-top: 1px solid var(--line); }
+.play { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; } .play svg { width: 18px; height: 18px; fill: currentColor; } .on .play { background: var(--ember); border-color: var(--ember); color: #17110c; }
+.name b { font: 500 17px/1.3 var(--cut); display: block; } .name small { font-size: 15px; color: var(--dim); display: block; line-height: 1.35; } .name a { color: inherit; text-underline-offset: 3px; } .now .name b::after { content: 'in the game'; font: 300 14px 'Spectral', serif; color: var(--ember); margin-left: 8px; }
+.wave { height: 46px; width: 100%; display: block; cursor: pointer; } .time { font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pick { display: flex; gap: 6px; } .pick button { padding: 9px 10px; font-size: 13px; } .pick [aria-pressed=true] { background: var(--ember); border-color: var(--ember); color: #17110c; }
+#fx { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 0 28px; } #fx .t { grid-template-columns: 44px 1fr auto; gap: 12px; } #fx .mid { display: none; } #fx .play { width: 44px; height: 44px; }
+footer { position: fixed; inset: auto 0 0; background: #1b1814; border-top: 1px solid var(--line); padding: 14px 24px; } footer > div { max-width: 980px; margin: auto; display: flex; gap: 14px 26px; align-items: center; flex-wrap: wrap; } #picks { flex: 1 1 380px; } #picks span { margin-right: 18px; } #picks i { font-style: normal; color: var(--dim); } label { display: flex; gap: 10px; align-items: center; } input[type=range] { accent-color: var(--ember); width: 120px; }
+@media (max-width: 760px) { .t { grid-template-columns: 48px 1fr; } .t > .mid, .t > .pick { grid-column: 1 / -1; } #fx .t > .pick { grid-column: auto; } body { padding: 28px 16px 210px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Emberwing listening room</h1>
+  <p>Play anything, then mark the music you want for calm flight, for a chase, and for a fight. All tracks are set to about the same loudness, so none wins just by being louder.</p>
+  <div id="list"></div>
+  <p class="sub" id="note">Everything here is free to use in the game (CC0, public domain). Names link to each track's own page.</p>
+</main>
+<footer><div><div id="picks" role="status"></div><label>Volume <input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label><button id="copy">Copy my picks</button></div></footer>
+<script type="module">
+import { TRACKS } from './tracks.js';
+const GROUPS = [['calm', 'Calm flight', 'Gliding over valleys, nothing hunting you.'], ['chase', 'Adventure and chase', 'Fast flight, prey ahead, or hunters closing in.'], ['fight', 'Battle', 'Fire in the air.'], ['fx', 'Dragon voices', 'Raw creature recordings that could become roars and cries. In the game they would be deepened and layered.']];
+const ROLES = { calm: 'Calm', chase: 'Chase', fight: 'Fight', roar: 'Roar' }, PLAY = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z"/></svg>', PAUSE = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>';
+const read = () => { try { return JSON.parse(localStorage.getItem('emberwing-picks')) || {}; } catch { return {}; } }, keep = () => { try { localStorage.setItem('emberwing-picks', JSON.stringify(picks)); } catch { /* private mode */ } };
+const picks = read(), audio = new Audio(), rows = new Map(), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; let now = null; audio.preload = 'none';
+
+function draw(t) {
+  const { c } = rows.get(t.id), g = c.getContext('2d'), r = devicePixelRatio || 1, w = c.width = c.clientWidth * r, h = c.height = c.clientHeight * r, n = t.wave.length, done = now === t ? audio.currentTime / t.secs : 0; if (!w) return;
+  t.wave.forEach((v, i) => { const x = i / n * w, H = Math.max(2 * r, v * h); g.fillStyle = i / n < done ? '#ff9a4a' : '#6b6256'; g.fillRect(x, (h - H) / 2, Math.max(1, w / n - 1.5 * r), H); });
+}
+function show(t) { const q = rows.get(t.id), on = now === t && !audio.paused; q.e.classList.toggle('on', on); q.b.innerHTML = on ? PAUSE : PLAY; q.b.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${t.title}`); q.time.textContent = `${clock(now === t ? audio.currentTime : 0)} / ${clock(t.secs)}`; draw(t); }
+// Each track is fetched whole, so jumping about works on any simple server.
+const files = new Map(), file = t => { if (!files.has(t.id)) files.set(t.id, fetch(t.id + '.m4a').then(r => { if (!r.ok) throw new Error(`file missing (${r.status})`); return r.blob(); }).then(b => URL.createObjectURL(new Blob([b], { type: 'audio/mp4' }))).catch(e => { files.delete(t.id); throw e; })); return files.get(t.id); };
+async function play(t, at) {
+  if (now === t && at === undefined && !audio.paused) { audio.pause(); return; }
+  try {
+    if (now !== t) { const was = now; audio.pause(); now = t; if (was) show(was); const url = await file(t); if (now !== t) return; audio.src = url; }
+    if (at !== undefined) { if (!audio.readyState) await new Promise(r => audio.addEventListener('loadedmetadata', r, { once: true })); audio.currentTime = at; }
+    await audio.play();
+  } catch (e) { if (e.name !== 'AbortError') { document.getElementById('note').textContent = `${t.title} would not play: ${e.message}`; if (now === t) now = null; show(t); } }
+}
+for (const e of ['play', 'pause', 'timeupdate', 'ended', 'seeked']) audio.addEventListener(e, () => now && show(now));
+const chosen = () => { const by = id => TRACKS.find(t => t.id === id), p = document.getElementById('picks'); p.replaceChildren(...Object.entries(ROLES).map(([k, n]) => { const s = document.createElement('span'), i = document.createElement('i'); i.textContent = n + ' '; s.append(i, by(picks[k])?.title || 'not chosen'); return s; })); for (const [id, q] of rows) q.p.forEach(b => b.setAttribute('aria-pressed', picks[b.dataset.role] === id)); };
+
+for (const [g, name, sub] of GROUPS) {
+  const h = document.createElement('h2'), s = document.createElement('p'), box = document.createElement('section'); h.textContent = name; s.textContent = sub; s.className = 'sub'; box.id = g; document.getElementById('list').append(h, s, box);
+  for (const t of TRACKS.filter(t => t.group === g)) {
+    const e = document.createElement('div'), b = document.createElement('button'), d = document.createElement('div'), mid = document.createElement('div'), c = document.createElement('canvas'), time = document.createElement('div'), pk = document.createElement('div'); e.className = 't' + (t.kind === 'game' ? ' now' : ''); e.dataset.id = t.id; b.className = 'play'; d.className = 'name'; mid.className = 'mid'; c.className = 'wave'; time.className = 'time'; pk.className = 'pick';
+    const n = document.createElement('b'), by = document.createElement('small'); n.textContent = t.title; if (t.link) { const a = document.createElement('a'); a.href = t.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t.by; by.append(a); } else if (t.kind !== 'game') by.append(t.by); d.append(n, by); if (t.note) { const m = document.createElement('small'); m.textContent = t.note; d.append(m); }
+    const roles = g === 'fx' ? ['roar'] : ['calm', 'chase', 'fight'], p = roles.map(r => { const q = document.createElement('button'); q.textContent = ROLES[r]; q.dataset.role = r; q.setAttribute('aria-label', `Use ${t.title} for ${ROLES[r].toLowerCase()}`); q.onclick = () => { picks[r] = picks[r] === t.id ? undefined : t.id; keep(); chosen(); }; pk.append(q); return q; });
+    mid.append(c, time); e.append(b, d, mid, pk); box.append(e); rows.set(t.id, { e, b, c, time, p }); b.onclick = () => play(t); c.onclick = v => play(t, v.offsetX / c.clientWidth * t.secs); show(t);
+  }
+}
+chosen(); audio.volume = .8; document.getElementById('vol').oninput = e => { audio.volume = +e.target.value; }; addEventListener('resize', () => TRACKS.forEach(draw));
+document.getElementById('copy').onclick = async e => { const text = Object.entries(ROLES).map(([k, n]) => `${n}: ${TRACKS.find(t => t.id === picks[k])?.title || 'not chosen'}`).join(', '); try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; } setTimeout(() => { e.target.textContent = 'Copy my picks'; }, 1500); };
+</script>
+</body>
+</html>

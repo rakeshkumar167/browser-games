@@ -1,6 +1,6 @@
 // Close pictures of birds, rivals and fires, for judging by eye: smoke.mjs sights --game=emberwing "--query=debug&scale=1" [--only=birds,rivals,fires,downed]
 export default async ({ page, opt }) => {
-  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000);
+  await page.until(() => window.__ew?.mode === 'title', 'the title screen', 50000); await page.eval(() => { __ew.easy = true; });
   await page.eval(() => {
     const e = __ew; e.act.start(); e.day = .37; e.auto = true; document.body.classList.add('bare'); e.hold = true;
     /** Draws a settled picture from a given place, looking at another. Both in world metres. */

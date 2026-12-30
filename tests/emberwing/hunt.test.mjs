@@ -24,6 +24,20 @@ test('fireballs aimed at a rival bring it down, score once, and another takes it
     assert.ok(kills >= 5, `${kills} kills`); assert.ok(crashes >= kills - 5 && crashes > 0); assert.equal(h.score, points); assert.equal(h.downed, kills); assert.ok(spawns > 5, 'they keep coming');
   }
 });
+/** One rival of a size placed at p, flying as v, the others kept away. */
+const place = (h, tier, pos, vel) => { h.rivals.forEach(r => { r.state = 'gone'; r.wait = 99; }); const r = h.rivals[0], k = r.k = TIERS[tier].size; r.state = 'alive'; r.tier = tier; r.hp = TIERS[tier].hp; r.s = createFlight(...pos.map(x => x / k), -Math.atan2(vel[0], -vel[2])); r.s.vel = vel.map(x => x / Math.sqrt(k)); r.pos = pos.slice(); r.vel = vel.slice(); r.goal = null; return r; };
+test('auto aim: fire finds a dragon anywhere ahead, also well off to the side and far away', () => {
+  let shots = 0, hits = 0; for (const side of [-45, -25, 0, 25, 45]) for (const far of [150, 400, 700]) for (const v of [[0, 0, -40], [35, 0, 10], [-35, 0, 10]]) {
+    const h = createHunt({ ground: land, slots: 1, rand: seeded(3 + far) }), p = watcher(400), a = side / 57.3; h.step(DT, p, null); place(h, 1, [Math.sin(a) * far, 430, -Math.cos(a) * far], v); const ahead = { from: p.pos, aim: [0, 0, -1] };
+    p.look = ahead; h.step(DT, p, null); assert.equal(h.lock, 0, `${side} degrees, ${far} m`); const b = h.bearing(p.pos); assert.ok(Math.abs(Math.hypot(...b) - 1) < 1e-6); shots++; h.shoot(p.pos, [0, 0, -1], [0, 0, 0]); let hit = false; run(h, p, 5, null, ev => { hit ||= ev.some(e => e.type === 'hit'); }); if (hit) hits++; }
+  assert.ok(hits / shots > .9, `${hits} of ${shots}`);
+});
+test('auto aim leaves alone what is behind, too far, or on the far side of a mountain, and prefers hunters', () => {
+  const p = watcher(300), look = { from: p.pos, aim: [0, 0, -1] }, see = (g, pos) => { const h = createHunt({ ground: g, slots: 1, rand: seeded() }); h.step(DT, p, null); place(h, 1, pos, [0, 0, -40]); return h.target(look.from, look.aim); };
+  assert.equal(see(land, [0, 300, -400]), 0); assert.equal(see(land, [0, 300, 200]), -1); assert.equal(see(land, [0, 300, -1200]), -1); assert.equal(see((x, z) => z < -150 && z > -250 ? 500 : 30, [0, 300, -400]), -1);
+  const h = createHunt({ ground: land, slots: 2, rand: seeded() }); run(h, p, 4); h.lock = -1; const [a, b] = h.rivals; assert.ok(a.state === 'alive' && b.state === 'alive'); a.pos = [-40, 300, -300]; b.pos = [60, 300, -320]; a.hunting = false; b.hunting = true; assert.equal(h.target(look.from, look.aim), 1);
+  b.hunting = false; assert.equal(h.target(look.from, look.aim), 0); h.lock = 1; assert.equal(h.target(look.from, look.aim), 1, 'stays with the one it has');
+});
 test('bigger ones take more hits', () => {
   const h = createHunt({ ground: land, rand: seeded() }), p = watcher(); run(h, p, 9); const r = h.rivals.find(r => r.state === 'alive');
   for (const [i, T] of TIERS.entries()) { r.state = 'alive'; r.tier = i; r.hp = T.hp; let n = 0; while (!h.damage(r, 1)) n++; assert.equal(n + 1, T.hp); assert.equal(h.damage(r, 1), false, 'no points twice'); }
