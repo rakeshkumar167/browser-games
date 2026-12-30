@@ -25,6 +25,7 @@ button:hover, .row a:hover { background: var(--bone); border-color: var(--bone);
 .ways { display: flex; gap: 14px; flex-wrap: wrap; } .ways button { text-align: left; background: rgba(9, 7, 6, .34); } .ways button:hover, .ways .chosen { background: var(--bone); border-color: var(--bone); color: #17110c; } .ways small { display: block; margin-top: 7px; font: 400 15px/1.2 var(--serif); letter-spacing: 0; }
 #title p { margin: 14px 0 28px; font-size: clamp(17px, 1.7vw, 24px); font-style: italic; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
 #title #record { margin: 18px 0 0; font-size: 15px; font-style: normal; } #record:empty { display: none; }
+#title #credits { position: absolute; left: 6vw; right: calc(6vw + 190px); bottom: 3.6vh; margin: 0; font-size: 15px; line-height: 1.4; font-style: normal; } #credits a { color: inherit; text-underline-offset: 4px; text-decoration-color: rgba(243, 233, 216, .4); }
 .back { position: absolute; right: 6vw; bottom: 3.6vh; color: var(--bone); font-size: 15px; text-underline-offset: 4px; text-decoration-color: rgba(243, 233, 216, .4); }
 
 #pause { background: var(--shade); align-items: center; justify-content: center; gap: 30px; padding: 20px; overflow: auto; }
@@ -67,6 +68,7 @@ dl { display: flex; gap: 36px; margin: 0; align-items: flex-end; } dt { font-siz
 @media (pointer: coarse) { [data-mode=fly] #touch { display: flex; } .hint { display: none; } dl { gap: 20px; } dd { font-size: 21px; } #hud { inset: 14px 0 auto; padding: 0 18px; } .breath { width: 180px; } .compass { display: none; } .tally { top: 14px; right: 18px; font-size: 28px; } .watch { position: fixed; top: 112px; right: 18px; bottom: auto; width: 104px; } #radar { width: 104px; height: 104px; } #hunters, #chase { display: none; } #health { width: 120px; } .vital { margin-bottom: 8px; } }
 @media (max-width: 1240px) { .hint { display: none; } }
 @media (max-width: 900px) { td { padding-right: 16px; } table { font-size: 15px; } }
+@media (max-width: 760px), (max-height: 560px) { #title #credits { top: 1.6vh; bottom: auto; right: 6vw; font-size: 14px; } }
 @media (max-width: 620px) { table, tbody { display: block; } tr { display: grid; grid-template-columns: auto 1fr; } td { padding: 5px 0; } th { padding: 5px 16px 5px 0; } }
 @media (max-height: 560px) { .bars::before, .bars::after { height: 6vh; } #title { padding-bottom: 9vh; } h1 { font-size: 46px; } #title p { margin: 8px 0 16px; } #title #record { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
