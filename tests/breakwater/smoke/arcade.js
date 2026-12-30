@@ -3,9 +3,9 @@ export default async ({ page, assert }) => {
   for (const [w, h] of [[1440, 900], [1024, 700], [390, 844]]) {
     await page.size(w, h); await page.sleep(250); await page.shot(`home-${w}`);
     const r = await page.eval(() => ({ w: innerWidth, h: innerHeight, cards: [...document.querySelectorAll('.card')].map(c => { const b = c.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }), title: document.querySelector('h1').getBoundingClientRect().top }));
-    assert.equal(r.cards.length, 3); for (const [l, t, rt, b] of r.cards) assert.ok(l >= 0 && t >= 0 && rt <= r.w && b <= r.h, `${w}x${h}: card outside the page ${[l, t, rt, b].map(Math.round)}`); assert.ok(r.title >= 0, `${w}x${h}: heading cut off`);
+    assert.equal(r.cards.length, 4); for (const [l, t, rt, b] of r.cards) assert.ok(l >= 0 && t >= 0 && rt <= r.w && b <= r.h, `${w}x${h}: card outside the page ${[l, t, rt, b].map(Math.round)}`); assert.ok(r.title >= 0, `${w}x${h}: heading cut off`);
   }
-  await page.size(1280, 720); await page.key('down', 'Digit3', '3'); await page.key('up', 'Digit3', '3'); await page.key('down', 'Enter', 'Enter'); await page.key('up', 'Enter', 'Enter');
+  await page.size(1280, 720); await page.key('down', 'Digit2', '2'); await page.key('up', 'Digit2', '2'); await page.key('down', 'Enter', 'Enter'); await page.key('up', 'Enter', 'Enter');
   await page.until(() => location.pathname.includes('/breakwater/'), 'Breakwater to open');
 
   // phone: touch controls

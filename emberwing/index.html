@@ -32,7 +32,11 @@
   <p class="hint"><b>W A S D</b> steer <b>Space</b> boost <b>Q E</b> dodge <b>Z</b> turn back <b>F</b> fire <b>X</b> look behind</p>
 </section>
 
-<div id="touch"><button data-hold="fire">Fire</button><button data-hold="tuck">Dive</button><button data-hold="sprint">Boost</button><button data-act="left">Left</button><button data-act="right">Right</button><button data-act="about">Turn</button><button data-hold="back">Behind</button><button data-act="view">View</button><button data-act="pause">Pause</button></div>
+<div id="touch" aria-label="Touch controls">
+  <div id="stick" aria-hidden="true"><i>Steer</i></div>
+  <button id="tFire" data-hold="fire">Fire</button><button id="tBoost" data-hold="sprint">Boost</button><button id="tDodge" data-act="dodge">Dodge</button><button id="tTurn" data-act="about">Turn back</button><button id="tAuto" data-act="gun" aria-pressed="true">Auto fire</button>
+  <button id="tView" data-act="view">View</button><button id="tPause" data-act="pause" aria-label="Pause"></button>
+</div>
 <div id="toast" role="status"></div>
 <div id="veil"><p id="fate" role="status"></p></div>
 
@@ -54,7 +58,15 @@
 
 <section id="pause">
   <h2>Resting on the wind</h2>
-  <table>
+  <table class="tonly">
+    <tr><th>Left thumb</th><td>Steer. Push up to climb, down to dive, keep pushing to loop</td></tr>
+    <tr><th>Fire</th><td>Hold to breathe fire, also at trees and birds</td></tr>
+    <tr><th>Auto fire</th><td>Fires by itself when a dragon is in reach</td></tr>
+    <tr><th>Boost</th><td>Hold to fly faster</td></tr>
+    <tr><th>Dodge</th><td>Jump aside, the way you are steering</td></tr>
+    <tr><th>Turn back</th><td>Turn round, fast</td></tr>
+  </table>
+  <table class="donly">
     <tr><th>W S or ↑ ↓</th><td>Dive, climb; keep holding to loop</td><th>Q, E</th><td>Dodge left, right</td></tr>
     <tr><th>A D or ← →</th><td>Bank and turn</td><th>Z</th><td>Turn back, fast</td></tr>
     <tr><th>Space</th><td>Boost</td><th>G</th><td>Let the dragon steer</td></tr>
@@ -63,7 +75,7 @@
     <tr><th>F, R</th><td>Fire, roar</td><th>I</th><td>Invert climb</td></tr>
     <tr><th>Mouse drag, X</th><td>Look around, behind</td><th>M, N</th><td>Sound, music only</td></tr>
   </table>
-  <p class="prey">Let go of the keys and the dragon levels out. Boost, dodge and turning back use breath, the thin line at the bottom left.<br>Hold F to breathe fire. It aims by itself at the dragon whose mark is lit, anywhere ahead of you. Whelp 50, Drake 100, Greatwing 250, Elder 600.<span data-only="hunted"><br>Dragons marked red are hunting you. Turn hard when one breathes in, and shoot it as it sweeps past. Each one you beat gives back some health.</span></p>
+  <p class="prey"><span class="donly">Let go of the keys and the dragon levels out. Boost, dodge and turning back use breath, the thin line at the bottom left.<br>Hold F to breathe fire. </span><span class="tonly">Let go and the dragon levels out. Boost, dodge and turning back use breath, the thin line at the top left.<br></span>Fire aims by itself at the dragon whose mark is lit, anywhere ahead of you. Whelp 50, Drake 100, Greatwing 250, Elder 600.<span data-only="hunted"><br>Dragons marked red are hunting you. Turn hard when one breathes in, and shoot it as it sweeps past. Each one you beat gives back some health.</span></p>
   <div class="row"><button data-act="pause">Fly on</button><button data-act="mute" id="mute">Sound on</button><button data-act="music" id="music">Music on</button><button data-act="end">End flight, change mode</button><a href="../index.html">Back to the arcade</a></div>
 </section>
 

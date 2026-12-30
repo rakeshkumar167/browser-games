@@ -62,9 +62,10 @@ async function boot() {
   // --- commands ---
   const waiting = []; let newsT = 0; const news = t => { if (waiting.length < 3) waiting.push(t); if (!newsT) tell(); }, tell = () => { newsT = 0; if (!waiting.length) return; toast(waiting.shift()); newsT = setTimeout(tell, 1700); };      // news waits its turn, answers to keys do not
   let toastT = 0; const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 1500); };
-  const setMode = m => { mode = m; document.body.dataset.mode = m; };
+  let drop = null; const setMode = m => { mode = m; document.body.dataset.mode = m; if (m !== 'fly') drop?.(); };      // a thumb still down when the game stops must not stay down
   /** Quick moves cost breath. They also take the reins back from the dragon. */
   const trick = f => { if (mode !== 'fly' || fall) return; auto = false; if (f()) audio.play('wing', { gain: 1.5, rate: .8 }); else if (!s.dash && !s.about) toast('Out of breath'); };
+  const thumbs = matchMedia('(pointer: coarse)'); let gun = store('gun') !== '0'; $('tAuto').setAttribute('aria-pressed', gun);      // on phones the dragon fires by itself at whoever is in reach
   const act = {
     start() { if (mode === 'pause') act.pause(); else begin(); }, easy() { if (idle() && !fall) { choose(true); begin(); } }, hunted() { if (idle() && !fall) { choose(false); begin(); } },
     /** Back to the title, to choose the other way to fly. */
@@ -74,11 +75,12 @@ async function boot() {
     time() { dayGoal = (dayGoal ?? day) + .085; toast('Time passes'); },
     hide() { const h = dragon.wear(dragon.hideIndex + 1); store('hide', dragon.hideIndex); toast(h.name); },
     roar() { if (idle()) return; dragon.roar(); audio.roar(); }, mute() { toast(audio.toggle() ? 'Sound off' : 'Sound on'); $('mute').textContent = audio.muted ? 'Sound off' : 'Sound on'; }, music() { toast(audio.toggleMusic() ? 'Music off' : 'Music on'); $('music').textContent = audio.quiet ? 'Music off' : 'Music on'; },
-    left() { if (mode === 'title') choose(true); else trick(() => dodge(s, -1)); }, right() { if (mode === 'title') choose(false); else trick(() => dodge(s, 1)); }, about() { trick(() => about(s)); },
+    left() { if (mode === 'title') choose(true); else trick(() => dodge(s, -1)); }, right() { if (mode === 'title') choose(false); else trick(() => dodge(s, 1)); }, about() { trick(() => about(s)); }, dodge() { trick(() => dodge(s, input.side)); },
+    gun() { gun = !gun; store('gun', gun ? '1' : '0'); $('tAuto').setAttribute('aria-pressed', gun); toast(gun ? 'Auto fire on' : 'Auto fire off'); },
     hud() { hud = !hud; document.body.classList.toggle('bare', !hud); }, auto() { if (mode !== 'fly') return; auto = !auto; toast(auto ? 'The dragon flies itself' : 'You have the reins'); }, invert() { invert = !invert; store('invert', invert ? '1' : '0'); toast(invert ? 'Pitch inverted' : 'Pitch normal'); },
   };
-  $('music').textContent = audio.quiet ? 'Music off' : 'Music on'; $('mute').textContent = audio.muted ? 'Sound off' : 'Sound on'; document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); act[b.dataset.act](); b.blur(); })); choose(easy);
-  const input = createInput(canvas, a => act[a](), eye.orbit); document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly' && !params.has('debug')) act.pause(); });
+  $('music').textContent = audio.quiet ? 'Music off' : 'Music on'; $('mute').textContent = audio.muted ? 'Sound off' : 'Sound on'; document.querySelectorAll('section [data-act]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); act[b.dataset.act](); b.blur(); })); choose(easy);
+  const input = createInput(canvas, a => act[a](), eye.orbit); drop = input.release; document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly' && !params.has('debug')) act.pause(); });
 
   // --- picture size: follows the frame rate so steering stays smooth ---
   const STEPS = [1, .86, .74, .62, .52, .44], fixed = params.get('scale'); const size = createPace(STEPS.length, fixed ? 0 : clamp(Math.round(+(store('size') ?? 1)) || 0, 0, STEPS.length - 1));      // starts at the size that suited this machine last time
@@ -107,10 +109,10 @@ async function boot() {
   }
 
   // --- time ---
-  let last = performance.now(), pilotT = 0, pilot = { roll: 0, pitch: 0 }, hudT = 0; const force = {};
+  let last = performance.now(), pilotT = 0, pilot = { roll: 0, pitch: 0 }, hudT = 0, lit = false; const force = {};
   function advance(dt) {
     let i = input.read(invert); if (idle() || fall) i = { roll: 0, pitch: 0 }; if (auto && mode === 'fly' && i.any && (i.roll || i.pitch)) auto = false;
-    if (auto || mode === 'over') { pilotT -= dt; if (pilotT <= 0) { pilotT = .15; pilot = autopilot(s, terrainHeight); } i = { ...i, roll: pilot.roll, pitch: pilot.pitch }; } i.hold = !auto && !idle() && !fall; Object.assign(i, force); if (fall) i.fire = false; i.gaze = mode === 'fly' && !fall ? hunt.bearing([dragon.mouth.x + origin.x, dragon.mouth.y, dragon.mouth.z + origin.z]) : null;      // the head follows whoever is being aimed at
+    if (auto || mode === 'over') { pilotT -= dt; if (pilotT <= 0) { pilotT = .15; pilot = autopilot(s, terrainHeight); } i = { ...i, roll: pilot.roll, pitch: pilot.pitch }; } i.hold = !auto && !idle() && !fall; Object.assign(i, force); const prey = mode === 'fly' && !fall && hunt.lock >= 0 ? hunt.rivals[hunt.lock] : null, near = !!prey && Math.hypot(prey.pos[0] - s.pos[0], prey.pos[1] - s.pos[1], prey.pos[2] - s.pos[2]) < 380; if (near !== lit) $('tFire').classList.toggle('lit', lit = near); if (near && gun && thumbs.matches) i.fire = true; if (fall) i.fire = false; i.gaze = mode === 'fly' && !fall ? hunt.bearing([dragon.mouth.x + origin.x, dragon.mouth.y, dragon.mouth.z + origin.z]) : null;      // the head follows whoever is being aimed at
     const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let k = 0; k < n; k++) { if (fall && !fall.done) tumble(s, fall.spin, h); else fly(s, i, terrainHeight, h); dragon.step(s, i, h); } fate(dt); effects.step(s, dragon, origin, i, ground, dt); aftermath(i, dt);
     const night = sky.sunReal.y < -.05; if (dayGoal !== null) { day += (dayGoal - day) * (1 - Math.exp(-dt * 1.4)); if (dayGoal - day < .001) dayGoal = null; } else if (!params.has('day')) day += dt / (night ? 420 : 1100); if (day > 1 && dayGoal === null) day -= 1; return i;
   }
