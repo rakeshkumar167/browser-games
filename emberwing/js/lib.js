@@ -15,13 +15,14 @@ export const U = {
   uShadowM: { value: new THREE.Matrix4() }, uShadowT: { value: null },
   uFirePos: { value: new THREE.Vector3() }, uFireCol: { value: new THREE.Vector3() },
   uBurn: { value: null }, uFlame: { value: new THREE.Vector3(1, .36, .07) },   // burnt land (r: char, g: glow) and the colour of its fire
+  uGlim: { value: new THREE.Vector3() },   // starlight: reaches where the moon does not, so night is never black
   uCover: { value: .5 }, uCloudWind: { value: new THREE.Vector2() },
 };
 
 export const LIB = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;
 #define LEVELS ${LEVELS}
-uniform float uTime, uCover; uniform vec3 uCam, uSunDir, uSunCol, uFirePos, uFireCol, uFlame; uniform vec2 uOrigin, uCloudWind;
+uniform float uTime, uCover; uniform vec3 uCam, uSunDir, uSunCol, uFirePos, uFireCol, uFlame, uGlim; uniform vec2 uOrigin, uCloudWind;
 uniform vec4 uLvl[LEVELS], uSunLvl[LEVELS];
 uniform sampler2DArray uH, uN, uSunH, uDet; uniform sampler2D uSky, uShadowT, uBurn; uniform sampler3D uNoise; uniform mat4 uShadowM;
 const float PI = 3.14159265;
@@ -44,14 +45,16 @@ vec4 surfAt(vec2 p, float d){
 /* --- light --- */
 vec2 skyUv(vec3 d){ return vec2(atan(d.z, d.x)/(2.*PI) + .5, asin(clamp(d.y,-1.,1.))/PI + .5); }
 vec3 skyAt(vec3 d, float lod){ return textureLod(uSky, skyUv(d), lod).rgb; }
-vec3 ambientAt(vec3 n){ return mix(skyAt(normalize(n + vec3(0,.25,0)), 6.), skyAt(vec3(0,1,0), 6.), .4)*1.15; }
+/* the sky as seen, not as light: a deeper blue higher up, only where it is blue already, so dusk keeps its colours */
+vec3 deepBlue(vec3 c, vec3 d){ float k = smoothstep(.0,.30,d.y)*.55+.45*smoothstep(-.01,.06,d.y); return c*mix(vec3(1.), vec3(.22,.56,1.12), k*smoothstep(1.05,1.9,c.b/max(c.r,1e-5))); }
+vec3 ambientAt(vec3 n){ vec3 c = mix(skyAt(normalize(n + vec3(0,.25,0)), 6.), skyAt(vec3(0,1,0), 6.), .4)*1.15; return mix(c, vec3(lum(c)), .22) + uGlim*(.75+.25*n.y); }
 /* mountains: each texel stores how high you must be to see the sun */
 float mountainShadow(vec3 p){
   float d = max(abs(p.x-uCam.x), abs(p.z-uCam.z)); int k = clamp(int(ceil(log2(max(d,1.)/215.))), 0, LEVELS-1);
   vec4 l = uSunLvl[k]; vec2 s = textureLod(uSunH, vec3((p.xz-l.xy)*l.z, float(k)), 0.).rg;
   return smoothstep(-s.y, s.y, p.y - s.x + s.y*.6);
 }
-float coverAt(vec2 w){ return texture(uNoise, vec3(w/31000., .37)).g*.62 + texture(uNoise, vec3(w/9000., .71)).r*.38; }
+float coverAt(vec2 w){ return textureLod(uNoise, vec3(w/31000., .37), 0.).g*.62 + textureLod(uNoise, vec3(w/9000., .71), 0.).r*.38; }
 float cloudShadow(vec3 p){
   vec2 w = p.xz + uSunDir.xz/max(uSunDir.y,.08)*max(1650.-p.y, 0.) + uOrigin + uCloudWind;
   float c = coverAt(w); return 1. - .82*smoothstep(1.-uCover, 1.-uCover+.16, c)*smoothstep(1900., 1500., p.y);

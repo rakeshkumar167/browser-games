@@ -25,7 +25,7 @@ export function createWater(scene) {
       vec3 R = reflect(-V, N); R.y = abs(R.y)+.004; R = normalize(R);
       float sh = mountainShadow(p+vec3(0,.5,0))*cloudShadow(p); vec3 sun = uSunCol*sh;
       /* reflection: sky, or whatever land the ray meets */
-      vec3 refl = skyAt(R, 1.);
+      vec3 refl = deepBlue(skyAt(R, 1.), R) + uGlim*.8;
       float t = 6. + d*.02 + 14.*ign(gl_FragCoord.xy), hit = 0., pt = 0.;
       if (F > .03) for (int i=0;i<13;i++){ vec3 q = p + R*t; if (q.y > 1500.) break; float gh = heightK(q.xz, levelAt(distance(q,uCam)*1.15)).x; if (gh > q.y){ hit = 1.; break; } pt = t; t = t*1.42 + 6.; }
       if (hit > .5){ for (int i=0;i<4;i++){ float m = .5*(pt+t); vec3 q = p+R*m; if (heightK(q.xz, levelAt(distance(q,uCam)*1.15)).x > q.y) t = m; else pt = m; }
@@ -39,7 +39,7 @@ export function createWater(scene) {
       /* below the surface: bed seen through coloured water */
       vec3 absorb = vec3(.34,.075,.055); float path = depth/max(nv,.25) + depth;
       vec3 bed = vec3(.22,.20,.15)*(.6+.7*texture(uDet, vec3((p.xz+r*depth*2.)/8.,1.)).r);
-      vec3 light = sun*max(uSunDir.y,0.)/PI + skyAt(vec3(0,1,0),6.);
+      vec3 light = sun*max(uSunDir.y,0.)/PI + skyAt(vec3(0,1,0),6.) + uGlim;
       vec3 body = vec3(.0035,.020,.024)*light*(1.-exp(-depth*.35)) + bed*light*exp(-absorb*path);
       vec3 col = mix(body, refl, F);
       float a = .035 + calm*.10 + .05*smoothstep(500.,8000.,d); col += sun*ggx(N, V, uSunDir, a, .02)*(d < 900. ? dragonShadow(p, .0012, gl_FragCoord.xy) : 1.);

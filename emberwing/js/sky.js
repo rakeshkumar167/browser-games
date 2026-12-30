@@ -48,7 +48,7 @@ void main(){
   float mEnd = min(dist, 11000.), last = 0.; float pm = hg(c,.72)*.75 + .25/12.566;
   for (int i=0;i<16;i++){ float f = (float(i)+j)/16., t = mEnd*f*f; vec3 p = uCam + dir*t; float dt = mEnd*(2.*f)/16.;
     if (p.y > 1300. && dir.y > 0.) break;
-    float n = textureLod(uNoise, vec3(p.x+uOrigin.x+uTime*4., p.y*2., p.z+uOrigin.y)/2700., 1.).g; float s = uMist*(exp(-max(p.y,0.)/95.)*smoothstep(.25,.75,n)*1.7 + .10*exp(-max(p.y,0.)/700.));
+    float n = textureLod(uNoise, vec3(p.x+uOrigin.x+uTime*4., p.y*2., p.z+uOrigin.y)/2700., 1.).g; float s = uMist*.55*(exp(-max(p.y,0.)/95.)*smoothstep(.25,.75,n)*1.7 + .10*exp(-max(p.y,0.)/700.));
     float a = 1.-exp(-s*dt); L += T*a*(uSunCol*pm*mountainShadow(p)*2.2 + skyUp*.75); T *= 1.-a; }
   /* clouds */
   float ta = 0., tb = dist; if (abs(dir.y) > 1e-4){ float a = (LO-uCam.y)/dir.y, b = (HI-uCam.y)/dir.y; ta = max(min(a,b),0.); tb = min(tb, max(a,b)); } else if (uCam.y < LO || uCam.y > HI) tb = -1.;
@@ -57,7 +57,7 @@ void main(){
     float Tc = 1., len = tb-ta; vec3 Lc = vec3(0); float ph = mix(hg(c,.8), hg(c,-.25), .45), ph2 = mix(hg(c,.45), hg(c,-.15), .5);
     vec3 topL = skyUp*1.15, botL = mix(skyUp*.42, uSunCol*max(uSunDir.y,0.)*.035, .4);
     /* long strides through clear air; on touching cloud, step back and look closely */
-    float big = clamp(len/22., 70., 620.), t = ta + big*j; int inside = 0;
+    float big = clamp(len/40., 55., 325.)      /* longer strides show as stripes */, t = ta + big*j; int inside = 0;
     for (int i=0;i<uSteps;i++){ if (t > tb) break; vec3 p = uCam + dir*t;
       if (inside == 0) { if (dens(p, false) > 0.) { inside = 4; t = max(ta + big*.2*j, t - big*(.8 + .2*j)); } else t += big; continue; }
       float dt = big*.2*(1.+t/30000.), d = dens(p, true); t += dt; if (d <= .002) { inside--; continue; } inside = 4; float t0 = t;
@@ -90,7 +90,7 @@ export function createSky(renderer) {
     if (moon) { D.set(-sunReal.x, Math.max(.24, -sunReal.y * .9), .5).normalize(); } else D.copy(sunReal);
     const t = sunThroughAir(D.y), ease = moon ? THREE.MathUtils.smoothstep(-y, .09, .2) : THREE.MathUtils.smoothstep(y, -.03, .012), E = moon ? [.10, .13, .20] : [21, 20, 19];
     U.uSunCol.value.set(...t.map((v, i) => v * E[i] * ease)); if (!moon && D.y < .012) { D.y = .012; D.normalize(); }
-    night.value = THREE.MathUtils.smoothstep(-y, .02, .2);
+    night.value = THREE.MathUtils.smoothstep(-y, .02, .2); U.uGlim.value.set(.0085, .0110, .0160).multiplyScalar(THREE.MathUtils.smoothstep(-y, -.01, .12));
     skyMat.uniforms.uDir.value.copy(moon ? D : sunReal); const e = moon ? .008 * ease + .003 : 21; skyMat.uniforms.uE.value.set(e, e, e * (moon ? 1.12 : 1));
   }
   const drawMap = () => { const keep = U.uSky.value; U.uSky.value = null; draw(renderer, skyMat, map); U.uSky.value = map.texture || keep; };

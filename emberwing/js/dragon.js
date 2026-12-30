@@ -33,7 +33,7 @@ void hidden(){ if (gl_FragCoord.z > texelFetch(uSceneZ, ivec2(gl_FragCoord.xy), 
 vec3 scorch(vec3 c, vec2 q){ if (uChar + uHurt < .001) return c; float n = texture(uDet, vec3(q, 1.)).r, k = smoothstep(n-.12, n+.12, uChar*1.2-.05); return mix(c, c*.06, k) + uFlame*(exp(-pow((uChar*1.2-.05-n)*6., 2.))*step(.001,uChar)*7. + k*smoothstep(.56,.72,n)*4. + uHurt*.9*n); }
 vec3 light(vec3 c, vec3 N, vec3 Ng, vec3 V, vec3 P, float rough, float f0, float ao){ float sh = mountainShadow(P)*cloudShadow(P); if (dot(Ng,uSunDir) > -.2) sh *= dragonShadow(P+Ng*.035, .0011, gl_FragCoord.xy);
   vec3 sun = uSunCol*sh, col = c/PI*sun*max(dot(N,uSunDir),0.); col += sun*(ggx(N,V,uSunDir,rough*rough,f0)); float nv = sat(dot(N,V)); float F = f0 + (max(.75-rough,f0)-f0)*pow(1.-nv,5.);
-  col += c*ambientAt(N)*ao; vec3 R = reflect(-V,N); col += skyAt(R, mix(2.,6.,rough))*F*ao*ao*mix(.30,.6,sat(rough))*(.35+.65*lum(c)*4.); col += c*uSunCol*max(uSunDir.y,0.)*vec3(.075,.07,.05)*sat(-N.y*.7+.35)*ao; return col; }`;
+  col += c*(ambientAt(N) + uGlim*2.5)*ao; vec3 R = reflect(-V,N); col += skyAt(R, mix(2.,6.,rough))*F*ao*ao*mix(.30,.6,sat(rough))*(.35+.65*lum(c)*4.); col += c*uSunCol*max(uSunDir.y,0.)*vec3(.075,.07,.05)*sat(-N.y*.7+.35)*ao; return col; }`;
 
 const BODY_V = `${LIB} #include <skinning_pars_vertex>
   in vec4 aInfo; in vec2 aMore; out vec3 vP, vN, vR; out vec4 vI; out vec2 vM;
@@ -80,7 +80,7 @@ void main(){ hidden(); vec3 V = normalize(uCam-vP), N0 = normalize(vN); float fa
   vec3 N = bump(Ng, vP, q, ((d1.gb-.5)*1.1 + (d2.gb-.5)*.7)); N = bump(N, vP, uv, (s.gb-.5)*.45);
   vec3 c = mix(uSkinC*.42, uBack*1.6, sat(thick*.75 + .35*worn))*(.75+.5*d3.r); float ao = .7+.3*smoothstep(0.,.3,v);
   float sh = mountainShadow(vP)*cloudShadow(vP)*dragonShadow(vP+uSunDir*.12, .0015, gl_FragCoord.xy); vec3 sun = uSunCol*sh; float nl = dot(N,uSunDir), gl = dot(Ng,uSunDir);
-  vec3 col = c/PI*sun*max(nl,0.) + c*ambientAt(N)*ao; float nv = sat(dot(N,V)); col += sun*ggx(N,V,uSunDir,.17,.04)*.8 + skyAt(reflect(-V,N),5.)*(.03+.35*pow(1.-nv,5.))*ao;
+  vec3 col = c/PI*sun*max(nl,0.) + c*(ambientAt(N) + uGlim*2.5)*ao; float nv = sat(dot(N,V)); col += sun*ggx(N,V,uSunDir,.17,.04)*.8 + skyAt(reflect(-V,N),5.)*(.03+.35*pow(1.-nv,5.))*ao;
   /* light through the skin: thin parts glow, veins and bone stay dark */
   vec3 tr = pow(uSkinC, vec3(.35+1.5*thick))*exp(-thick*2.1); float through = max(-gl,0.)*.75 + .25*max(-nl,0.); col += tr*sun*through*(.40 + 1.5*pow(sat(dot(-V,uSunDir)),6.)); col += tr*ambientAt(-N)*.35;
   col += c*fireLight(vP,N) + tr*fireLight(vP,-N)*.4; if (uChar > .01 && texture(uDet, vec3(q*.6+.3,1.)).r < uChar*.52) discard; o = vec4(mix(scorch(col, q*.6), skyAt(vec3(-V.x,max(-V.y,.05),-V.z),4.), uFog), 0.); }`;

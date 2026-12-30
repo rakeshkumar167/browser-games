@@ -82,7 +82,7 @@ async function boot() {
 
   // --- picture size: follows the frame rate so steering stays smooth ---
   const STEPS = [1, .86, .74, .62, .52, .44], fixed = params.get('scale'); const size = createPace(STEPS.length, fixed ? 0 : clamp(Math.round(+(store('size') ?? 1)) || 0, 0, STEPS.length - 1));      // starts at the size that suited this machine last time
-  const resize = () => { const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), most = Math.min(w * dpr, w * h > 0 ? Math.sqrt(1920 * 1080 / (w * h)) * w : w); scale = fixed ? +fixed * w : most * STEPS[size.q]; const W = Math.max(320, Math.round(scale)), H = Math.max(200, Math.round(scale * h / w)); renderer.setPixelRatio(1); renderer.setSize(W, H, false); post.size(W, H, .34); lastVP = null; };
+  const resize = () => { const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), most = Math.min(w * dpr, w * h > 0 ? Math.sqrt(1920 * 1080 / (w * h)) * w : w); scale = fixed ? +fixed * w : most * STEPS[size.q]; const W = Math.max(320, Math.round(scale)), H = Math.max(200, Math.round(scale * h / w)); renderer.setPixelRatio(1); renderer.setSize(W, H, false); post.size(W, H, .3); lastVP = null; };
   let lastVP = null; const VP = new THREE.Matrix4(), inv = new THREE.Matrix4(), P0 = new THREE.Matrix4(), prevVP = new THREE.Matrix4(), dPrev = new THREE.Matrix4(), dLast = new THREE.Matrix4(), M = new THREE.Matrix4(), sunUv = new THREE.Vector2(), v3 = new THREE.Vector3();
   let resizeT = 0; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 120); });
   const pace = ms => { if (!fixed && !document.hidden && size.frame(ms)) { store('size', size.q); resize(); } };

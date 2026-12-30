@@ -101,14 +101,14 @@ export function createTerrain(renderer, scene, quads = 16) {
       vec2 w = p.xz + uOrigin; float cl = climate(w), dark = sat(-cl), warm = sat(cl);
       /* detail at three sizes; the finest fades before it can shimmer */
       vec4 big = det(p.xz/512., 0.), mid = det(p.xz/64., 1.), fine = det(p.xz/4., 1.);
-      float nearK = 1.-smoothstep(60., 260., d), midK = 1.-smoothstep(500., 2600., d);
+      float nearK = 1.-smoothstep(90., 420., d), midK = 1.-smoothstep(500., 2600., d), farK = 1.-smoothstep(3000., 14000., d);
       vec2 rockUv = abs(n.x) > abs(n.z) ? p.zy : p.xy;
-      vec4 rk = det(rockUv/64.+.37, 0.), rf = det(rockUv/8., 0.), rb = det(rockUv/512., 0.);
+      vec4 rk = det(rockUv/vec2(44.,92.)+.37, 0.), rf = det(rockUv/vec2(13.,21.), 0.), rb = det(rockUv/vec2(330.,700.), 0.);
       float v = big.r*.6 + mid.r*.4;
       /* what covers the ground */
       float rock = smoothstep(.17, .36, 1.-up + .16*(v-.5) + .05*(rk.r-.5));
       float line = snowLine(w) - 180.*dark + 120.*warm;
-      float snow = smoothstep(-70., 90., h - line + 170.*(v-.5) - 60.*gul)*smoothstep(.50, .74, up + .16*(mid.r-.5) - .05*gul);
+      float snow = smoothstep(-34., 46., h - line + 170.*(v-.5) + 70.*(rk.r-.5) - 60.*gul)*smoothstep(.50, .74, up + .16*(mid.r-.5) - .05*gul);
       float shore = 1.-smoothstep(1.2, 5.5, h + 3.*(mid.r-.5));
       float forest = forestAt(p.xz, h, up, gul)*(1.-snow);
       float scree = smoothstep(.12,.3,1.-up)*smoothstep(.1,-.5,gul)*smoothstep(120.,320.,h);
@@ -120,6 +120,8 @@ export function createTerrain(renderer, scene, quads = 16) {
       vec3 stone = mix(vec3(.115,.108,.100), vec3(.215,.200,.180), strata*.6 + rk.r*.4);
       stone = mix(stone, mix(vec3(.20,.115,.070), vec3(.34,.22,.135), strata), warm*.8); stone = mix(stone, mix(vec3(.036,.035,.038), vec3(.085,.078,.075), strata), dark*.9);
       stone *= (.62 + .76*mix(.5, rf.r, nearK))*(.72+.5*rk.r);
+      float crackK = 1.-smoothstep(400., 2400., d), crag = mix(rb.r*.5 + rk.r*.5, rb.r*.25 + rk.r*.35 + rf.r*.4, crackK); stone *= mix(1., mix(.62, 1.26, smoothstep(.30,.70,crag)), .35+.65*farK);
+      float bed = abs(fract(h*.085 + 1.3*rb.r + .55*rk.r)-.5)*2.; stone *= 1.-.38*smoothstep(.80,.97,bed)*midK; stone *= 1.-.55*smoothstep(.36,.20,rf.r)*crackK;      /* dark clefts, pale faces, layers and cracks */
       vec3 gravel = mix(vec3(.17,.155,.135), vec3(.055,.052,.052), dark)*(.6+.8*mix(.5,fine.r,nearK)); gravel = mix(gravel, vec3(.26,.18,.115), warm*.6);
       vec3 sand = mix(vec3(.30,.255,.185), vec3(.045,.043,.045), dark)*(.75+.4*mid.r)*mix(.42, 1., smoothstep(-.3, 1.7, h));
       vec3 c = grass; c = mix(c, vec3(.022,.034,.014)*(.6+.8*mid.r), forest*.93);
@@ -131,9 +133,9 @@ export function createTerrain(renderer, scene, quads = 16) {
       /* fine relief */
       vec3 bump = vec3(0); float rr = rock*(1.-snow*.8);
       vec3 rbmp = (abs(n.x) > abs(n.z) ? vec3(0,1,1) : vec3(1,1,0));
-      vec2 rn = (rk.gb-.5)*1.5*midK + (rf.gb-.5)*1.7*nearK;
+      vec2 rn = (rb.gb-.5)*2.6*farK + (rk.gb-.5)*2.4*mix(.35*farK, 1., midK) + (rf.gb-.5)*2.3*crackK;
       bump += rr*(abs(n.x) > abs(n.z) ? vec3(0, rn.y, rn.x) : vec3(rn.x, rn.y, 0.));
-      vec2 gn2 = (mid.gb-.5)*.7*midK + (fine.gb-.5)*1.2*nearK; bump += (1.-rr)*(1.-.75*snow)*vec3(gn2.x, 0., gn2.y);
+      vec2 gn2 = (big.gb-.5)*.9*farK + (mid.gb-.5)*.9*midK + (fine.gb-.5)*1.2*nearK; bump += (1.-rr)*(1.-.75*snow)*vec3(gn2.x, 0., gn2.y);
       bump.xz += forest*(det(p.xz/128.,1.).gb-.5)*2.2;
       vec3 N = normalize(n + bump);
       float rough = mix(.86, .55, snow*.6 + (1.-smoothstep(-.2,1.4,h))*.7);

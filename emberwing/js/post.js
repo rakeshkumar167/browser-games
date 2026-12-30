@@ -8,7 +8,7 @@ float lin(float z){ return uNear*uFar/(uFar - z*(uFar-uNear)); }
 void main(){
   float z = textureLod(uDepth, vUv, 0.).r; vec4 q = uInv*vec4(vUv*2.-1., min(z,.9999995)*2.-1., 1.); vec3 d = q.xyz/q.w-uCam; float dist = length(d); d /= dist; vec3 col;
   if (z >= 1.) {
-    col = skyAt(d, 0.); float c = dot(d, uSunReal); float up = smoothstep(-.02,.0,d.y);
+    col = deepBlue(skyAt(d, 0.), d); float c = dot(d, uSunReal); float up = smoothstep(-.02,.0,d.y);
     float disc = smoothstep(.99994,.99997,c); col += (uSunCol*(disc*900. + .06*pow(sat(c), 900.) + .010*pow(sat(c), 60.)))*step(.005,1.-uNight)*up;
     if (uNight > .01) {
       float m = dot(d, uSunDir); col += vec3(1.,.96,.9)*.55*smoothstep(.99985,.99991,m)*(.72+.35*textureLod(uDet, vec3(d.xy*9.,1.),0.).r)*uNight + vec3(.02,.025,.035)*pow(sat(m),400.)*uNight;
@@ -19,7 +19,7 @@ void main(){
     col = textureLod(uColor, vUv, 0.).rgb;
     float ya = uCam.y, yb = ya + d.y*dist, dy = yb-ya; float hr = 8000., hm = 900.;
     float ir = abs(dy) < 1. ? exp(-ya/hr) : hr*(exp(-ya/hr)-exp(-yb/hr))/dy, im = abs(dy) < 1. ? exp(-ya/hm) : hm*(exp(-ya/hm)-exp(-yb/hm))/dy;
-    vec3 T = exp(-(vec3(5.8e-6,13.5e-6,33.1e-6)*1.15*ir + 2.6e-5*im)*dist); vec3 f = vec3(d.x, max(d.y,.015)+.09*(1.-smoothstep(9000.,24000.,dist)), d.z);
+    vec3 T = exp(-(vec3(5.8e-6,13.5e-6,33.1e-6)*.85*ir + 1.1e-5*im)*dist); vec3 f = vec3(d.x, max(d.y,.015)+.09*(1.-smoothstep(9000.,24000.,dist)), d.z);
     float far = smoothstep(17000., 24500., dist); T *= 1.-far; col = col*T + skyAt(normalize(f), 1.5)*(1.-T);
   }
   /* bring the small cloud picture up to full size without bleeding across ridges */
@@ -47,19 +47,21 @@ const UP = `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uS
 const EXPOSE = `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uSrc, uOld; uniform float uK, uBias; void main(){ float s = 0., w = 0.; for (int y=0;y<7;y++) for (int x=0;x<11;x++){ vec2 u = (vec2(x,y)+.5)/vec2(11,7); float g = exp(-3.*dot(u-.5,u-.5)); s += g*log2(max(dot(textureLod(uSrc,u,0.).rgb,vec3(.2126,.7152,.0722)),1e-5)); w += g; }
   float l = exp2(s/w); float e = clamp(.275/l*pow(l/1.2,.16), .02, 60.)*uBias; float p = textureLod(uOld,vec2(.5),0.).r; o = vec4(p > 0. ? exp2(mix(log2(p),log2(e),uK)) : e); }`;
 const PRINT = `${LIB} in vec2 vUv; out vec4 o; uniform sampler2D uColor, uGlow, uExp, uDepth, uCloud; uniform mat4 uInv, uPrev; uniform vec2 uPx, uSunUv; uniform float uNight, uBlur, uFrame, uSunSeen, uFade, uAspect;
-vec3 agx(vec3 v){ v = mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v; v = clamp((log2(max(v,1e-10))+12.47393)/(4.026069+12.47393),0.,1.);
-  vec3 x2 = v*v, x4 = x2*x2; v = 15.5*x4*x2 - 40.14*x4*v + 31.96*x4 - 6.868*x2*v + .4298*x2 + .1191*v - .00232;
-  float l = lum(v); v = pow(max(v,0.), vec3(1.32,1.31,1.29)); v = l + 1.20*(v-l); /* deeper, richer print */
-  return mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v; }
+/* ACES filmic: the film curve of the Academy's reference display (Stephen Hill's fit), then the screen's own encoding */
+vec3 aces(vec3 v){ v = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; v = (v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);
+  v = clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v, 0., 1.); return mix(v*12.92, 1.055*pow(max(v,1e-5),vec3(1./2.4))-.055, step(.0031308,v)); }
 void main(){ vec2 c = vUv-.5; float r2 = dot(c*vec2(uAspect,1.)/uAspect,c*vec2(uAspect,1.)/uAspect); vec4 b = textureLod(uColor, vUv, 0.); vec3 col;
   col.r = textureLod(uColor, vUv - c*r2*.0035, 0.).r; col.g = b.g; col.b = textureLod(uColor, vUv + c*r2*.0035, 0.).b;
-  vec3 n4 = textureLod(uColor,vUv+vec2(uPx.x,0),0.).rgb+textureLod(uColor,vUv-vec2(uPx.x,0),0.).rgb+textureLod(uColor,vUv+vec2(0,uPx.y),0.).rgb+textureLod(uColor,vUv-vec2(0,uPx.y),0.).rgb; float ls = lum(n4)*.25; col *= clamp(1.+.42*(lum(b.rgb)-ls)/(ls+lum(b.rgb)*.5+1e-4), .75, 1.35);
+  vec3 n4 = textureLod(uColor,vUv+vec2(uPx.x,0),0.).rgb+textureLod(uColor,vUv-vec2(uPx.x,0),0.).rgb+textureLod(uColor,vUv+vec2(0,uPx.y),0.).rgb+textureLod(uColor,vUv-vec2(0,uPx.y),0.).rgb; float ls = lum(n4)*.25; col *= clamp(1.+.60*(lum(b.rgb)-ls)/(ls+lum(b.rgb)*.5+1e-4), .7, 1.4);
   if (uBlur > 0. && b.a > .5) { float z = textureLod(uDepth,vUv,0.).r; vec4 q = uInv*vec4(vUv*2.-1.,min(z,.999999)*2.-1.,1.); vec4 p = uPrev*vec4(q.xyz/q.w,1.); vec2 v = (vUv-(p.xy/p.w*.5+.5))*uBlur; float l = length(v); v *= min(1.,.028/max(l,1e-5)); if (l > uPx.x*1.5){ float j = ign(gl_FragCoord.xy+uFrame), w = 1.; for (int i=0;i<6;i++){ vec4 s = textureLod(uColor, vUv + v*((float(i)+j)/6.-.5), 0.); float k = step(.5,s.a); col += s.rgb*k; w += k; } col /= w; } }
-  vec3 glow = textureLod(uGlow, vUv, 0.).rgb; col = mix(col, glow*.24, .085);
+  vec3 glow = textureLod(uGlow, vUv, 0.).rgb; glow *= .24; float base = lum(glow), own = lum(col); col = mix(col, glow, .05);
   float seen = 0.; if (uSunSeen > .001) for (int i=0;i<6;i++){ vec2 u = uSunUv + .006*vec2(cos(float(i)*1.05),sin(float(i)*1.05)*uAspect); seen += step(1., textureLod(uDepth,u,0.).r)*step(.5,textureLod(uColor,u,0.).a)*textureLod(uCloud,u,0.).a/6.; }
   if (seen > .001) { vec3 fl = vec3(0); vec2 s = (uSunUv-.5); for (int i=0;i<4;i++){ float k = -.35-float(i)*.38; vec2 g = (c - s*k)*vec2(uAspect,1.); float r = .035+.03*float(i); fl += smoothstep(r, r*.72, length(g))*vec3(.35+.2*float(i&1),.45,.65-.12*float(i))*.0035; } vec2 e = c-s; fl += vec3(.35,.5,1.)*exp(-abs(e.y)*240.)*exp(-abs(e.x)*3.2)*.030; col += fl*uSunCol*seen; }
-  col *= textureLod(uExp, vec2(.5), 0.).r; col *= 1.-.42*smoothstep(.12,.62,r2*1.9);
-  col = agx(col); col = mix(col, col*vec3(1.02,1.0,.97)+vec3(-.004,.0,.008)*(1.-col), .8);
+  float ev = textureLod(uExp, vec2(.5), 0.).r; col *= ev;
+  /* what gives an HDR photograph its look: hold back bright areas and open up dark ones as a whole, while the contrast inside each area grows */
+  col *= pow(clamp(base*ev/.3, .06, 12.), -.26-.10*uNight)*pow(clamp(own/max(base,1e-6), .3, 3.), .16*(1.-uNight));
+  col *= 1.-.42*smoothstep(.12,.62,r2*1.9);
+  col = aces(col*mix(1.40, 1.45, uNight)); col = max(mix(vec3(lum(col)), col, 1.14), 0.); col = mix(col, col*vec3(1.02,1.0,.97)+vec3(-.004,.0,.008)*(1.-col), .8);
   float nl = lum(col); col = mix(col, mix(vec3(nl)*vec3(.72,.88,1.18), col, .42+.5*smoothstep(.35,.8,nl)), uNight); /* eyes lose colour in the dark */
   float g = h21(gl_FragCoord.xy+uFrame*17.3)-.5; col += g*.030*(1.-.6*lum(col)); o = vec4(clamp(col,0.,1.)*uFade, 1.); }`;
 
