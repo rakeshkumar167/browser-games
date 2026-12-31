@@ -14,8 +14,9 @@ export const LIB = /* glsl */`
 precision highp float; precision highp int;
 #define GLOWS ${GLOWS}
 #define ZLEN ${ZLEN}.
+#define ZONES ${ZONES.length}
 uniform float uTime, uDens, uLamp, uSonarK; uniform vec3 uCam, uSunDir, uSun, uWater, uUp, uDown, uAbs, uHead, uHeadDir, uSub;
-uniform vec4 uSonar, uShock, uGlow[GLOWS]; uniform vec3 uGlowC[GLOWS], uSand[5], uRock[5], uLife[5]; uniform sampler2D uNoise;
+uniform vec4 uSonar, uShock, uGlow[GLOWS]; uniform vec3 uGlowC[GLOWS], uSand[ZONES], uRock[ZONES], uLife[ZONES]; uniform sampler2D uNoise;
 float sat(float x){ return clamp(x,0.,1.); }
 float lum(vec3 c){ return dot(c, vec3(.2126,.7152,.0722)); }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715)))); }

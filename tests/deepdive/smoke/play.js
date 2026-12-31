@@ -1,4 +1,4 @@
-// A simple pilot plays one region: every relic can be reached, the gate opens and leads on. --only=<region 0..4>
+// A simple pilot plays one region: every relic can be reached, the gate opens and leads on. --only=<region 0..7>
 export default async ({ page, assert, opt }) => {
   await page.until(() => window.__dd?.mode === 'title', 'the title screen', 60000); const z = +(opt.only ?? 0);
   await page.eval(z => { const d = __dd; d.hold = true; d.act.go(); d.go(z); d.log = { hits: 0, minAir: 1e9, stuck: 0, t: 0 }; d.min = 100; }, z);
@@ -15,5 +15,5 @@ export default async ({ page, assert, opt }) => {
   }, z);
   let r; for (let i = 0; i < 40; i++) { r = await chunk(); if (r.mode !== 'dive') break; } console.log('region', z, JSON.stringify(r)); await page.shot('end' + z);
   if (r.mode === 'lost') { await page.sleep(1500); await page.shot('lost' + z); await page.eval(() => __dd.act.spare()); assert.equal(await page.eval(() => __dd.mode), 'dive'); for (let i = 0; i < 40; i++) { r = await chunk(); if (r.mode !== 'dive') break; } console.log('second try', z, JSON.stringify(r)); }
-  assert.equal(r.relics, 3, 'all relics found'); assert.equal(r.mode, z < 4 ? 'shop' : 'won'); if (z < 4) { await page.sleep(600); await page.shot('shop' + z); await page.eval(() => __dd.act.one()); assert.equal(await page.eval(() => __dd.run.zone), z + 1); }
+  assert.equal(r.relics, 3, 'all relics found'); assert.equal(r.mode, z < 7 ? 'shop' : 'won'); if (z < 7) { await page.sleep(600); await page.shot('shop' + z); await page.eval(() => __dd.act.one()); assert.equal(await page.eval(() => __dd.run.zone), z + 1); }
 };

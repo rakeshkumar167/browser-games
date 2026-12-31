@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Deep Dive</title>
-<meta name="description" content="Pilot a small yellow submarine through five drowned worlds in search of fifteen relics.">
+<meta name="description" content="Pilot a small yellow submarine through eight drowned worlds in search of twenty-four relics.">
 <meta name="theme-color" content="#04262f">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,8 +34,8 @@
 
 <section id="title">
   <h1>Deep<br>Dive</h1>
-  <p>Five drowned worlds. Fifteen relics. One small yellow submarine.</p>
-  <button data-act="go">Start the dive</button>
+  <p>Eight drowned worlds. Twenty-four relics. One small yellow submarine.</p>
+  <div class="go"><button data-act="go">Start the dive</button><div class="from" role="group" aria-label="Where to start"><button data-act="prev" aria-label="Region before">&#8249;</button><p aria-live="polite"><b id="fromName"></b><small id="fromN"></small></p><button data-act="next" aria-label="Next region">&#8250;</button></div></div>
   <p class="how"><span class="donly"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive, <kbd>Space</kbd> rise, <kbd>Shift</kbd> sink. Or hold the mouse button and steer with the pointer.</span><span class="tonly">Left thumb drives. Right thumb rises, sinks, dashes and pulses.</span></p>
   <p id="best"></p>
   <a href="../index.html">Back to the arcade</a>
@@ -46,14 +46,14 @@
   <dl>
     <dt class="donly">W S A D, arrows</dt><dd class="donly">Forward, back, turn. Holding the mouse button steers too</dd><dt class="donly">Space, Shift</dt><dd class="donly">Rise, sink</dd>
     <dt class="tonly">Left thumb</dt><dd class="tonly">Forward, back, turn</dd>
-    <dt>Dash<span class="donly">, E</span></dt><dd>A burst of speed. Sharks and jellyfish cannot hurt you during it</dd><dt>Pulse<span class="donly">, F</span></dt><dd>Drives hunters away and sets off mines</dd><dt>Sonar<span class="donly">, R</span></dt><dd>Shows chests and the nearest air</dd>
+    <dt>Dash<span class="donly">, E</span></dt><dd>A burst of speed. Sharks and jellyfish cannot hurt you during it</dd><dt>Pulse<span class="donly">, F</span></dt><dd>Drives hunters and kraken arms away, darkens light beams, sets off mines</dd><dt>Sonar<span class="donly">, R</span></dt><dd>Shows chests and the nearest air</dd>
     <dt>Air</dt><dd>Hover in a stream of bubbles to fill the tanks</dd><dt>Chain</dt><dd>Pick up treasure quickly, one after another, to multiply it by up to 8</dd>
   </dl>
   <div class="row"><button data-act="pause">Dive on</button><button data-act="mute" id="mute">Sound on</button><button data-act="title">End the dive</button></div>
 </section>
 <section id="shop" class="sheet"><h2>Deeper</h2><p id="shopLine"></p><div id="offers"></div></section>
 <section id="lost" class="sheet"><h2 id="lostTitle"></h2><p id="lostText"></p><p class="sum"><b id="lostScore"></b> haul</p><div class="row"><button data-act="spare" id="spare"></button><button data-act="again">Start a new dive</button><a href="../index.html">Back to the arcade</a></div></section>
-<section id="won" class="sheet"><h2>You came back with all of it</h2><p id="wonText"></p><p class="sum"><b id="wonScore"></b> haul</p><div class="row"><button data-act="again">Dive again</button><a href="../index.html">Back to the arcade</a></div></section>
+<section id="won" class="sheet"><h2 id="wonTitle">You came back with all of it</h2><p id="wonText"></p><p class="sum"><b id="wonScore"></b> haul</p><div class="row"><button data-act="again">Dive again</button><a href="../index.html">Back to the arcade</a></div></section>
 
 <section id="load"><h1>Deep Dive</h1><div id="bar"></div><p id="loadText">Loading</p></section>
 <script>

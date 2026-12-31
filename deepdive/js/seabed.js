@@ -1,17 +1,17 @@
 // The ground you fly over and the surface you look up at.
 import * as THREE from 'three';
 import { mat, LIB } from './lib.js';
-import { ZLEN, SPAN, centre, height } from './world.js';
+import { ZLEN, LAST, SPAN, centre, height } from './world.js';
 export function createSeabed(scene) {
-  const nx = 156, z0 = 50, z1 = -5 * ZLEN - 190, nz = Math.round((z0 - z1) / 3), X = new Float32Array((nx + 1) * (nz + 1)), Y = X.slice(), Z = X.slice();
+  const nx = 156, z0 = 50, z1 = -(LAST + 1) * ZLEN - 190, nz = Math.round((z0 - z1) / 3), X = new Float32Array((nx + 1) * (nz + 1)), Y = X.slice(), Z = X.slice();
   for (let j = 0; j <= nz; j++) { const z = z0 + (z1 - z0) * j / nz, c = centre(z); for (let i = 0; i <= nx; i++) { const s = i / nx * 2 - 1, k = j * (nx + 1) + i; X[k] = c + SPAN * s * (.62 + .38 * s * s); Z[k] = z; Y[k] = height(X[k], z); } }
   const material = mat({ vertexShader: 'out vec3 vP, vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: LIB + /* glsl */`
     in vec3 vP, vN; out vec4 o;
     void main(){
-      vec3 n = normalize(vN); float zt = clamp(-vP.z/ZLEN-.06, 0., 3.999); int k = int(zt); float f = smoothstep(.90,1.,fract(zt));
-      vec3 sand = mix(uSand[k],uSand[k+1],f), rock = mix(uRock[k],uRock[k+1],f), life = mix(uLife[k],uLife[k+1],f); float z2 = clamp(-vP.z/ZLEN,0.,5.);
+      vec3 n = normalize(vN); float zt = clamp(-vP.z/ZLEN-.06, 0., float(ZONES)-1.001); int k = int(zt); float f = smoothstep(.90,1.,fract(zt));
+      vec3 sand = mix(uSand[k],uSand[k+1],f), rock = mix(uRock[k],uRock[k+1],f), life = mix(uLife[k],uLife[k+1],f); float z2 = clamp(-vP.z/ZLEN,0.,float(ZONES));
       vec4 a = tri(vP*.021, n), b = tri(vP*.13, n), c = tri(vP*.55, n); float steep = smoothstep(.86,.62, n.y+(a.g-.5)*.35);
-      vec2 q = vP.xz+18.*vec2(a.r,a.g); float rip = sin(dot(q,vec2(.9,1.7))+3.*b.g)*.5+.5; float abyss = smoothstep(3.95,4.2,z2), forest = smoothstep(1.95,2.15,z2)*(1.-smoothstep(2.95,3.1,z2));
+      vec2 q = vP.xz+18.*vec2(a.r,a.g); float rip = sin(dot(q,vec2(.9,1.7))+3.*b.g)*.5+.5; float abyss = smoothstep(3.95,4.2,z2)*(1.-smoothstep(4.95,5.08,z2)), ice = smoothstep(4.97,5.15,z2)*(1.-smoothstep(5.95,6.08,z2)), slime = smoothstep(5.97,6.15,z2)*(1.-smoothstep(6.95,7.08,z2)), star = smoothstep(6.97,7.15,z2), forest = smoothstep(1.95,2.15,z2)*(1.-smoothstep(2.95,3.1,z2));
       float strata = .75+.5*texture(uNoise, vec2(vP.y*.022+a.r*.1, .3)).r;
       vec3 alb = mix(sand*(.72+.35*b.r+.12*rip)*(.8+.4*a.g), rock*(.35+1.1*b.r)*strata*1.5, steep); float h = mix(rip*.10+c.r*.14, b.r*1.5+c.r*.5, steep);
       // weed and crusts where light reaches; living colour on the rock
@@ -22,6 +22,10 @@ export function createSeabed(scene) {
       float vein = pow(1.-sat(abs(b.g-.47)*9.),3.)*smoothstep(.42,.66,a.g); em += mix(vec3(.15,.55,1.),vec3(1.,.18,.75),smoothstep(.35,.6,a.r))*vein*forest*(.35+.35*sin(uTime*.8+vP.x*.05+vP.z*.07))*1.1;
       vec4 lv = texture(uNoise, vP.xz*.0125+a.rg*.05); float crack = 1.-smoothstep(.0,.10+.07*a.r,lv.b); float heat = crack*(1.-steep*.85)*smoothstep(.40,.60,texture(uNoise,vP.xz*.0031).g)*abyss; alb = mix(alb, vec3(.01), crack*abyss*.8); 
       em += (vec3(2.6,.42,.05)*heat + vec3(3.,1.6,.4)*pow(heat,5.))*(.7+.5*sin(uTime*.7+lv.r*20.))*(.5+.9*c.r);
+      // frost that sparkles, slime that breathes, and the lines the star burned into the ground
+      em += vec3(.35,.75,1.)*ice*((1.-smoothstep(.0,.07,lv.b))*.40*smoothstep(.45,.6,a.g)+smoothstep(.93,.99,c.a)*(.5+.5*sin(uTime*3.+c.a*900.+vP.x))*.9); alb = mix(alb, alb*1.25+vec3(.03,.06,.09), ice);
+      float ooze = smoothstep(.52,.70,a.g+b.r*.2); em += vec3(.16,.60,.07)*slime*ooze*(.10+.16*b.b+.10*sin(uTime*.9+vP.x*.06+vP.z*.05)); alb = mix(alb, vec3(.05,.09,.03), slime*ooze*.6);
+      if (star > 0.) { vec2 hx = vec2(1.,1.732), hq = vP.xz/11., ha = mod(hq,hx)-hx*.5, hb = mod(hq-hx*.5,hx)-hx*.5, hg = abs(dot(ha,ha) < dot(hb,hb) ? ha : hb); float edge = smoothstep(.462,.492,max(dot(hg,vec2(.5,.866)),hg.x)); em += mix(vec3(1.,.55,.16),vec3(.55,.30,1.),smoothstep(.4,.6,a.r))*edge*star*(1.-steep)*smoothstep(.46,.60,texture(uNoise,vP.xz*.0043).g)*(.5+.5*sin(uTime*1.2-length(vP.xz-uSub.xz)*.12))*1.2; }
       n = bump(vP, n, h*.55); o = vec4(fogged(lit(vP, n, alb, .06+.12*steep, .5+.5*b.r+.1, em), vP), 1.);
     }` });
   const step = 48; for (let s = 0; s < nz; s += step) {

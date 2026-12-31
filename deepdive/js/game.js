@@ -1,15 +1,16 @@
 // The rules of a dive: air, hull, treasure, the combo, upgrades, and how the submarine moves. No rendering in here.
-import { ZONES, clamp } from './world.js';
+import { ZONES, LAST, clamp } from './world.js';
 export const RELICS = [
   ['Coral Crown', 'Star Compass', "Diver's Idol"], ['Captain\'s Chalice', 'Black Pearl', 'Queen Anne\'s Mask'], ['Jade Heart', 'Moon Lantern', 'Song Shell'],
   ['Trident of the Gate', 'Oracle Eye', 'Sun Disc of the King'], ['Ember Crown', 'Leviathan Tooth', 'Heart of the Deep'],
+  ['Winter Rose', 'Horn of the Longship', 'Prism of Dawn'], ['Drowned Bell', "Kraken's Ring", 'Second Eye'], ['Star Key', 'Orrery', 'First Light'],
 ];
 export const WORTH = { coin: 10, gem: 50, chest: 100, relic: 500, air: 0, kit: 0 };
 export const UPGRADES = {
   tank: ['Bigger tank', '30 more seconds of air'], plate: ['Steel plating', '35 more hull'], prop: ['Racing propeller', '14% faster'],
   magnet: ['Gold magnet', 'Treasure comes from further away'], coil: ['Tesla coil', 'Pulse reaches further and recharges faster'], scrub: ['Air scrubber', 'Air lasts a fifth longer'],
 };
-export const createRun = () => ({ zone: 0, air: 85, airMax: 85, hull: 100, hullMax: 100, score: 0, combo: 1, comboT: 0, best: 1, relics: [0, 0, 0, 0, 0], subs: 2, coins: 0, chests: 0, up: { tank: 0, plate: 0, prop: 0, magnet: 0, coil: 0, scrub: 0 }, dashT: 0, pulseT: 0, sonarT: 0, safeT: 0, time: 0, lost: false });
+export const createRun = () => ({ zone: 0, air: 85, airMax: 85, hull: 100, hullMax: 100, score: 0, combo: 1, comboT: 0, best: 1, relics: ZONES.map(() => 0), subs: 2, coins: 0, chests: 0, up: { tank: 0, plate: 0, prop: 0, magnet: 0, coil: 0, scrub: 0 }, dashT: 0, pulseT: 0, sonarT: 0, safeT: 0, time: 0, lost: false });
 export const magnetReach = r => 5.5 + r.up.magnet * 5, pulseReach = r => 38 + r.up.coil * 12, pulseWait = r => 7 * .68 ** r.up.coil, speedOf = r => 1 + r.up.prop * .14;
 
 /** Time passes. venting: in a stream of bubbles. Returns what the player must be told. */
@@ -28,6 +29,8 @@ export function collect(r, kind) {
 }
 export const gateOpen = (r, zone = r.zone) => r.relics[zone] >= 3;
 export function upgrade(r, k) { r.up[k]++; if (k === 'tank') r.airMax += 30; if (k === 'plate') r.hullMax += 35; r.air = r.airMax; r.hull = r.hullMax; }
+/** Starting further down: the upgrades a diver would have fitted on the way. */
+export function headStart(r, zone) { r.zone = clamp(zone, 0, LAST); ['tank', 'prop', 'plate', 'coil', 'magnet', 'scrub', 'tank'].slice(0, r.zone).forEach(k => upgrade(r, k)); return r; }
 /** Three different offers, the least used first. */
 export function offers(r, rnd = Math.random) { return Object.keys(r.up).filter(k => r.up[k] < 3).map(k => [r.up[k] + rnd() * 1.6, k]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); }
 /** A spare submarine, for a fifth of the haul. False when there are none left. */
