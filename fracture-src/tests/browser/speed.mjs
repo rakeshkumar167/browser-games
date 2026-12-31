@@ -1,0 +1,6 @@
+// Frame times in every chamber while the view turns a full circle. Run it alone.
+export default async ({ page, opt }) => {
+  await page.start(); console.log('ready in', await page.eval(() => Math.round(performance.getEntriesByType('resource').reduce((n, r) => Math.max(n, r.responseEnd), 0))), 'ms to fetch,', await page.eval(() => Math.round(__fracture.loadMs)), 'ms in all');
+  await page.eval(q => { const g = __fracture; g.input.lock = () => {}; g.save.data.settings.quality = q; g.settings(); }, opt.quality || 'high');
+  for (const i of (opt.of || '0,1,2,3,4,5,6,7').split(',').map(Number)) { await page.eval(i => __fracture.play(i), i); await page.sleep(i ? 1500 : 6500); const r = await page.eval(async () => { const g = __fracture, p = g.stage.sim.player; g.frames.length = 0; const t0 = performance.now(); await new Promise(ok => { const f = () => { p.yaw += 0.025; performance.now() - t0 > 3500 ? ok() : requestAnimationFrame(f); }; f(); }); const f = g.frames.slice(5).sort((a, b) => a - b), at = k => f[Math.floor(f.length * k)].toFixed(1); return `median ${at(0.5)}  95% ${at(0.95)}  worst ${at(0.999)}  mean ${(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1)} ms  ${g.renderer.width}x${g.renderer.height}`; }); console.log(`chamber ${i + 1}: ${r}`); }
+};

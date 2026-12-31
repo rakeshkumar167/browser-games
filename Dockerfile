@@ -1,3 +1,11 @@
+# FRACTURE is TypeScript, so it is built here first. The other games are plain files.
+FROM node:22-alpine AS fracture
+WORKDIR /arcade/fracture-src
+COPY fracture-src/package.json fracture-src/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY fracture-src ./
+RUN npm run build
+
 FROM nginx:1.27-alpine
 # nginx image renders /etc/nginx/templates/*.template with env vars (PORT) at start
 ENV PORT=8080
@@ -10,3 +18,4 @@ COPY emberwing /usr/share/nginx/html/emberwing
 COPY deepdive /usr/share/nginx/html/deepdive
 COPY orbital /usr/share/nginx/html/orbital
 COPY prism /usr/share/nginx/html/prism
+COPY --from=fracture /arcade/fracture /usr/share/nginx/html/fracture

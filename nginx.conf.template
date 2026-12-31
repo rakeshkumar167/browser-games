@@ -11,7 +11,7 @@ server {
   gzip on;
   gzip_proxied any;       # requests arrive through the CDN, which nginx would otherwise not compress for
   gzip_vary on;
-  gzip_types text/css application/javascript;
+  gzip_types text/css application/javascript application/octet-stream;  # the last is what 3D models (.glb) are sent as
   add_header Cache-Control $keep;
   location / { try_files $uri $uri/ =404; }
 }

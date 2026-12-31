@@ -4,3 +4,8 @@
 tests
 docs
 .superpowers
+fracture
+fracture-src/node_modules
+fracture-src/shots
+fracture-src/docs
+fracture-src/tests

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRACTURE: The Art of Impossible Escape</title>
+<meta name="description" content="A third-person puzzle adventure where you turn the temple, change gravity and escape.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1220'/%3E%3Cpath d='M16 5 27 27H5Z' fill='none' stroke='%23f0b45a' stroke-width='2.4'/%3E%3Cpath d='m16 13-3 6h5l-3 6' fill='none' stroke='%2374c8ff' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body data-mode="loading">
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="bars" aria-hidden="true"></div>
+
+<div id="hud">
+  <div id="place"><b id="placeName"></b><span id="clock">0:00</span></div>
+  <div id="relic" title="Artefact"><svg viewBox="0 0 24 24"><path d="M12 2 20 12 12 22 4 12Z"/><path d="M4 12h16M12 2 9 12l3 10 3-10Z"/></svg></div>
+  <div id="powers">
+    <div id="gravity"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><g id="gNow"><path d="M24 11v24m-9-9 9 9 9-9"/></g></svg><p><kbd data-key="gravity"></kbd><span id="gNext"></span></p></div>
+    <div id="pulse"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="pRing" cx="24" cy="24" r="21" pathLength="100"/><path d="M27 10 16 26h8l-3 12 11-16h-8Z"/></svg><p><kbd data-key="pulse"></kbd><span>Pulse</span></p></div>
+  </div>
+  <div id="aim"></div>
+  <div id="prompt"><kbd id="pKey"></kbd><span id="pText"></span></div>
+  <p id="hint" aria-live="polite"></p>
+  <p id="toast" aria-live="polite"></p>
+  <div id="intro"><i id="iNum"></i><h2 id="iName"></h2><p id="iLine"></p></div>
+</div>
+
+<section id="loading"><h1 class="mark">FR<em>A</em>CTURE</h1><div id="bar"><i></i></div><p id="loadText">Opening the temple</p></section>
+
+<section id="title">
+  <header><h1 class="mark">FR<em>A</em>CTURE</h1><p>The Art of Impossible Escape</p></header>
+  <nav><button data-do="continue" id="btnContinue">Begin</button><button data-do="select">Chambers</button><button data-do="settings">Settings</button><a id="arcade" href="../index.html" hidden>Back to the arcade</a></nav>
+  <p class="needs">This game needs a keyboard and mouse. Open it on a computer to play.</p>
+</section>
+
+<section id="select" class="sheet"><div class="panel wide"><h2>The Forgotten Temple</h2><ol id="chambers"></ol><button data-do="title" class="quiet">Back</button></div></section>
+
+<section id="pause" class="sheet"><div class="panel"><h2>Paused</h2><button data-do="resume">Resume</button><button data-do="restart">Restart chamber</button><button data-do="settings">Settings</button><button data-do="leave" class="quiet">Leave for the title</button><dl id="keys"></dl></div></section>
+
+<section id="settings" class="sheet"><div class="panel wide"><h2>Settings</h2><div class="cols"><div>
+  <label>Picture quality<select id="sQuality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  <label>Render scale<input id="sScale" type="range" min="0.5" max="1" step="0.05"></label>
+  <label>Sound<input id="sSound" type="range" min="0" max="1" step="0.05"></label>
+  <label>Ambience<input id="sMusic" type="range" min="0" max="1" step="0.05"></label>
+  <label>Mouse speed<input id="sSens" type="range" min="0.2" max="3" step="0.1"></label>
+  <label class="tick"><input id="sInvert" type="checkbox">Invert up and down</label></div>
+  <div><h3>Keys</h3><ul id="binds"></ul><button id="keysReset" class="quiet">Reset keys</button></div></div>
+  <button data-do="back">Done</button></div></section>
+
+<section id="complete" class="side"><div class="panel"><p class="over" id="cOver"></p><h2 id="cName"></h2><ul id="cLines"></ul><div id="cTotal"><span id="cMedal"></span><b id="cScore">0</b></div><p id="cBest"></p><button data-do="next" id="btnNext">Next chamber</button><button data-do="again">Play again</button><button data-do="leave" class="quiet">Leave for the title</button></div></section>
+
+<section id="ended"><div><p class="over">You are out.</p><h2>The temple closes behind you, and is only stone.</h2><p id="eSum"></p><button data-do="select">Chambers</button><button data-do="title" class="quiet">Title</button></div></section>
+
+<section id="failed"><div class="panel"><h2>FRACTURE cannot start here</h2><p id="failText"></p></div></section>
+<pre id="debug" hidden></pre>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
