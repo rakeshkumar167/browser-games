@@ -1,0 +1,17 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { trace, start, reflect, refract, accepts, BANDS } from '../../prism/js/optics.js';
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} is not near ${b}`);
+const run = (...pieces) => { const L = { pieces }; return trace(L, start(L)); };
+const lamp = (colour = 'white', a = 0, x = 1, z = 3) => ({ type: 'source', id: 'l', x, z, a, colour }), eye = (id, x, z, colour = 'any') => ({ type: 'receiver', id, x, z, colour });
+
+test('a mirror reflects by R = I - 2(I.N)N', () => { const h = Math.SQRT1_2, [x, z] = reflect(1, 0, -h, -h); near(x, 0); near(z, -1); });
+test('glass obeys Snell, and throws light back when the angle is too steep', () => { const i = 0.6, [dx, dz] = refract(Math.cos(i), Math.sin(i), -1, 0, 1, 1.5); near(Math.sin(i), 1.5 * dz); assert.ok(dx > 0); assert.equal(refract(Math.cos(1), Math.sin(1), -1, 0, 1.5, 1), null); });
+test('a straight beam lights a receiver, and a wall stops it', () => { assert.ok(run(lamp(), eye('e', 8, 3)).solved); assert.ok(!run(lamp(), { type: 'wall', id: 'w', x: 5, z: 3 }, eye('e', 8, 3)).solved); });
+test('a mirror works from both sides, and stops light that meets its edge', () => { for (const a of [3, 15]) assert.ok(run(lamp(), { type: 'mirror', id: 'm', x: 5, z: 3, a }, eye('e', 5, 0)).solved); assert.ok(!run(lamp(), { type: 'mirror', id: 'm', x: 5, z: 3, a: 6 }, eye('e', 8, 3)).solved); });
+test('a splitter shares the light and loses none', () => { const r = run(lamp(), { type: 'splitter', id: 's', x: 5, z: 3, a: 3 }, eye('a', 9, 3), eye('b', 5, 0)); assert.deepEqual(r.energy, { a: [.5, .5, .5], b: [.5, .5, .5] }); });
+test('two filters pass only the colour they share', () => { const r = run(lamp(), { type: 'filter', id: 'y', x: 3, z: 3, a: 0, colour: 'yellow' }, { type: 'filter', id: 'c', x: 5, z: 3, a: 0, colour: 'cyan' }, eye('e', 9, 3, 'green')); assert.deepEqual(r.energy.e, [0, 1, 0]); assert.ok(r.solved); });
+test('a prism spreads white light: red bends least, blue most', () => { const out = run(lamp(), { type: 'prism', id: 'p', x: 4, z: 3, a: 3 }).beams.filter(b => !b.inside && b.far > 0); assert.equal(out.length, 3); const turn = k => { const b = out.find(b => b.c[k]); return Math.atan2(b.z2 - b.z1, b.x2 - b.x1); }; assert.ok(0 < turn(0) && turn(0) < turn(1) && turn(1) < turn(2)); });
+test('coloured receivers refuse mixed light', () => { assert.ok(accepts('any', [0, 0, 1])); assert.ok(accepts('red', [1, 0, 0])); assert.ok(!accepts('red', [1, 1, 1])); assert.ok(accepts('yellow', [.5, 1, 0])); assert.ok(!accepts('yellow', [1, 0, 0])); assert.ok(!accepts('any', [.1, .1, .1])); });
+test('a gate opens only while its receiver is lit', () => { const gate = { type: 'gate', id: 'g', x: 7, z: 5, needs: 'k' }, l2 = { ...lamp('red', 0, 1, 5), id: 'l2' }; assert.ok(run(l2, lamp(), gate, eye('k', 9, 3), eye('e', 9, 5)).solved); assert.ok(!run(l2, gate, eye('k', 9, 3), eye('e', 9, 5)).lit.e); });
+test('light caught between mirrors comes to an end', () => { const m = (id, x) => ({ type: 'mirror', id, x, z: 3, a: 0 }); const r = run({ ...lamp('white', 0, 4, 3.4) }, m('a', 8), m('b', 1)); assert.ok(r.beams.length < 200); });
+test('the same board always gives the same answer', () => { const p = [lamp(), { type: 'prism', id: 'p', x: 4, z: 3, a: 2 }, eye('e', 8, 5)]; assert.deepEqual(run(...p), run(...p)); assert.equal(BANDS.length, 3); });

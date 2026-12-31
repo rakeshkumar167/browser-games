@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prism</title>
+<meta name="description" content="Turn mirrors, prisms and coloured glass until the light finds its way. Twelve puzzles in a stone hall.">
+<meta name="theme-color" content="#080504">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;700&family=Commissioner:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="A stone hall seen from above, with lamps, mirrors and receivers on its floor"></canvas>
+
+<header id="hud">
+  <div class="where"><p id="num"></p><h2 id="name"></h2><ul id="goals" aria-label="Receivers"></ul></div>
+  <dl><div><dt>Moves</dt><dd id="moves">0</dd></div><div><dt>Time</dt><dd id="clock">0:00</dd></div><div id="shard"><dt>Shard</dt><dd><i></i></dd></div></dl>
+</header>
+<p id="say" role="status"></p>
+<div id="info" aria-live="polite"><button data-act="left" id="left" aria-label="Turn left">&#8634;</button><div><b id="iName"></b><span id="iText"></span></div><button data-act="slide" id="slide">Slide</button><button data-act="right" id="right" aria-label="Turn right">&#8635;</button></div>
+<nav id="bar"><div><button data-act="undo" id="undo">Undo</button><button data-act="reset" id="reset">Reset</button></div><button data-act="help" id="stuck">Stuck? Get help</button><div><button data-act="view" id="viewB">Centre view</button><button data-act="pause">Pause</button></div></nav>
+<section id="help" hidden aria-label="Help"><button data-act="hint" id="hint"><b>Give me a hint</b><span id="hintNext"></span></button><button data-act="solution"><b>Show me the solution</b><span>Plays it from the start. No medal until you solve it yourself.</span></button></section>
+<button id="stop" data-act="stop">Stop, I will try it</button>
+
+<section id="title">
+  <h1>Prism</h1>
+  <p class="tag">Bend the light. Unlock the impossible.</p>
+  <button id="begin" class="main" data-level="0">Begin</button>
+  <div id="levels" aria-label="Levels"></div>
+  <p class="foot"><span id="total"></span><button data-act="mute" class="plain"></button><a href="../index.html">Back to the arcade</a></p>
+</section>
+
+<section id="pause" class="sheet">
+  <h2>Paused</h2>
+  <dl>
+    <dt>Turn a piece</dt><dd>Select it and drag its ring, or press <kbd>&larr;</kbd> <kbd>&rarr;</kbd></dd>
+    <dt>Slide a piece</dt><dd>If it can move, drag it to another round stand, or press <kbd>S</kbd></dd>
+    <dt>Next piece</dt><dd><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dd>
+    <dt>Look around</dt><dd>Right drag, or drag the empty floor. Scroll or pinch to zoom. <kbd>C</kbd> centres</dd>
+    <dt>Undo, reset, help</dt><dd><kbd>Ctrl</kbd> <kbd>Z</kbd>, <kbd>R</kbd>, <kbd>H</kbd></dd>
+    <dt>Shards</dt><dd>One is hidden on each level. Sweep a beam across it to collect it</dd>
+  </dl>
+  <div class="row"><button class="main" data-act="pause" id="resume">Carry on</button><button data-act="mute"></button><button data-act="title">All levels</button></div>
+</section>
+
+<section id="done" class="sheet">
+  <h2 id="dTitle"></h2><p id="dMedal"></p><ul id="dRows"></ul><p id="dSum"></p><p id="dNote"></p>
+  <div class="row"><button class="main" data-act="next" id="dNext">Next level</button><button data-act="again" id="dAgain"></button><button data-act="title" id="dLevels">All levels</button></div>
+</section>
+<pre id="debug" hidden></pre>
+
+<section id="load"><p id="loadText">Lighting the lamps</p></section>
+<script>
+  if (location.protocol === 'file:') document.getElementById('loadText').innerHTML = 'This game is made of several files, so it needs a local server.<br>In the browser-games folder run <code>python3 -m http.server 8000</code><br>then open <code>localhost:8000/prism/</code>';
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

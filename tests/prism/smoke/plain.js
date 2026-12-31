@@ -1,0 +1,2 @@
+// The game as visitors get it, without debug. Run with --query=plain.
+export default async ({ page, assert }) => { await page.until(() => document.body.dataset.mode === 'title', 'the title', 40000); assert.ok(await page.eval(() => !window.__prism && document.getElementById('debug').hidden)); await page.eval(() => document.getElementById('begin').click()); await page.sleep(1500); assert.equal(await page.eval(() => document.body.dataset.mode), 'play'); };

@@ -1,0 +1,13 @@
+// Getting stuck: the button glows, hints go from vague to exact and can be followed all the way, and the solution can be watched.
+export default async ({ page, assert }) => {
+  await page.until(() => window.__prism?.mode === 'title', 'the title', 60000); const click = s => page.eval(s => document.querySelector(s).click(), s), said = () => page.eval(() => document.getElementById('say').textContent);
+  await page.eval(() => __prism.open(5)); await page.sleep(900); const glowing = () => page.eval(() => document.getElementById('stuck').classList.contains('glow')); assert.ok(!await glowing()); await page.eval(() => { __prism.quiet = 95; }); await page.sleep(200); assert.ok(await glowing(), 'the way out glows after 90 seconds');
+  await click('#stuck'); await page.sleep(300); await page.shot('panel'); await click('#hint'); assert.ok(!await glowing()); assert.match(await said(), /Split the light first/);
+  await click('#stuck'); await click('#hint'); assert.match(await said(), /prism with the blue glow/); await click('#stuck'); await click('#hint'); assert.match(await said(), /Turn the prism until it matches/); await page.sleep(500); await page.shot('ghost');
+  // following nothing but hints solves every level
+  for (let i = 0; i < 12; i++) { const n = await page.eval(i => { const d = __prism; d.open(i); let n = 0; while (!d.truth.solved && n++ < 60) { d.act.hint(); const g = d.pieces.hinted; if (g >= 0 && /outline/.test(document.getElementById('say').textContent)) { const m = d.nextStep(d.level, d.play.state); if (m.i !== g) throw new Error('hint points elsewhere'); d.commit(m.i, m); } } return d.truth.solved ? n : -1; }, i); assert.ok(n > 0, `hints solve level ${i + 1}`); }
+  await page.eval(() => { localStorage.removeItem('prism-save'); __prism.save.levels.length = 0; __prism.open(3); }); await page.sleep(600); await click('#stuck'); await click('[data-act=solution]'); await page.sleep(2600); await page.shot('watching'); assert.equal(await page.eval(() => __prism.mode), 'show');
+  await page.eval(() => { for (let k = 0; k < 3000 && __prism.mode === 'show'; k++) __prism.advance(1 / 60); }); assert.equal(await page.eval(() => __prism.mode), 'done'); await page.sleep(400); await page.shot('shown'); assert.deepEqual(await page.eval(() => __prism.save.levels[3]), { seen: true }, 'no medal and no points for watching');
+  await click('#dNext'); assert.equal(await page.eval(() => __prism.index), 4, 'but the next level opens');
+  await page.eval(() => __prism.open(3)); await click('#stuck'); await click('[data-act=solution]'); await page.sleep(500); await click('#stop'); assert.deepEqual(await page.eval(() => [__prism.mode, __prism.play.moves]), ['play', 0], 'and it can be stopped');
+};

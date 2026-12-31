@@ -9,3 +9,4 @@ COPY breakwater /usr/share/nginx/html/breakwater
 COPY emberwing /usr/share/nginx/html/emberwing
 COPY deepdive /usr/share/nginx/html/deepdive
 COPY orbital /usr/share/nginx/html/orbital
+COPY prism /usr/share/nginx/html/prism

@@ -1,0 +1,2 @@
+// How long a frame takes on the heaviest level, at full size. Run it on its own.
+export default async ({ page }) => { await page.until(() => window.__prism?.mode === 'title', 'the title', 60000); for (const i of [2, 11]) { await page.eval(i => __prism.open(i), i); await page.sleep(6000); console.log(`level ${i + 1}: ${await page.eval(() => (__prism.slow * 1000).toFixed(1))} ms, scale ${await page.eval(() => __prism.renderer.getPixelRatio())}`); } };
