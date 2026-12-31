@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Deep Dive</title>
+<meta name="description" content="Pilot a small yellow submarine through five drowned worlds in search of fifteen relics.">
+<meta name="theme-color" content="#04262f">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="A yellow submarine under the sea"></canvas>
+<div id="marks" aria-hidden="true"></div><div id="floats" aria-hidden="true"></div>
+
+<section id="hud" aria-label="Instruments">
+  <div class="gauges">
+    <div class="dial" id="air"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" pathLength="100"/></svg><b id="airN">85</b><span>Air</span></div>
+    <div class="dial" id="hull"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" pathLength="100"/></svg><b id="hullN">100</b><span>Hull</span></div>
+    <p class="deep"><b id="depth">0</b> m deep<br><small><span id="subs">2</span> spare submarines</small></p>
+  </div>
+  <div id="relics" aria-label="Relics found"><i></i><i></i><i></i></div>
+  <div class="haul"><b id="score">0</b><span id="combo"></span></div>
+  <div class="keys"><span class="kDash"><kbd>E</kbd>Dash</span><span class="kPulse"><kbd>F</kbd>Pulse</span><span class="kSonar"><kbd>R</kbd>Sonar</span></div>
+  <p class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive &nbsp; <kbd>Space</kbd> rise &nbsp; <kbd>Shift</kbd> sink. Find the three marked relics to open the gate.</p>
+</section>
+<div id="touch"><div id="stick" aria-hidden="true"><i></i></div><button data-hold="up">Rise</button><button data-hold="down">Sink</button><button data-press="dash" class="kDash">Dash</button><button data-press="pulse" class="kPulse">Pulse</button><button data-press="sonar" class="kSonar">Sonar</button><button data-press="pause" aria-label="Pause">II</button></div>
+<div id="headline" role="status"><h2 id="hName"></h2><p id="hLine"></p></div>
+<div id="relic" role="status"><b id="relicName"></b><span id="relicOf"></span></div>
+<div id="toast" role="status"></div>
+
+<section id="title">
+  <h1>Deep<br>Dive</h1>
+  <p>Five drowned worlds. Fifteen relics. One small yellow submarine.</p>
+  <button data-act="go">Start the dive</button>
+  <p class="how"><span class="donly"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive, <kbd>Space</kbd> rise, <kbd>Shift</kbd> sink. Or hold the mouse button and steer with the pointer.</span><span class="tonly">Left thumb drives. Right thumb rises, sinks, dashes and pulses.</span></p>
+  <p id="best"></p>
+  <a href="../index.html">Back to the arcade</a>
+</section>
+
+<section id="pause" class="sheet">
+  <h2>Holding depth</h2>
+  <dl>
+    <dt class="donly">W S A D, arrows</dt><dd class="donly">Forward, back, turn. Holding the mouse button steers too</dd><dt class="donly">Space, Shift</dt><dd class="donly">Rise, sink</dd>
+    <dt class="tonly">Left thumb</dt><dd class="tonly">Forward, back, turn</dd>
+    <dt>Dash<span class="donly">, E</span></dt><dd>A burst of speed. Sharks and jellyfish cannot hurt you during it</dd><dt>Pulse<span class="donly">, F</span></dt><dd>Drives hunters away and sets off mines</dd><dt>Sonar<span class="donly">, R</span></dt><dd>Shows chests and the nearest air</dd>
+    <dt>Air</dt><dd>Hover in a stream of bubbles to fill the tanks</dd><dt>Chain</dt><dd>Pick up treasure quickly, one after another, to multiply it by up to 8</dd>
+  </dl>
+  <div class="row"><button data-act="pause">Dive on</button><button data-act="mute" id="mute">Sound on</button><button data-act="title">End the dive</button></div>
+</section>
+<section id="shop" class="sheet"><h2>Deeper</h2><p id="shopLine"></p><div id="offers"></div></section>
+<section id="lost" class="sheet"><h2 id="lostTitle"></h2><p id="lostText"></p><p class="sum"><b id="lostScore"></b> haul</p><div class="row"><button data-act="spare" id="spare"></button><button data-act="again">Start a new dive</button><a href="../index.html">Back to the arcade</a></div></section>
+<section id="won" class="sheet"><h2>You came back with all of it</h2><p id="wonText"></p><p class="sum"><b id="wonScore"></b> haul</p><div class="row"><button data-act="again">Dive again</button><a href="../index.html">Back to the arcade</a></div></section>
+
+<section id="load"><h1>Deep Dive</h1><div id="bar"></div><p id="loadText">Loading</p></section>
+<script>
+  if (location.protocol === 'file:') { document.getElementById('bar').hidden = true; document.getElementById('loadText').innerHTML = 'This game is made of several files, so it needs a local server.<br>In the browser-games folder run <code>python3 -m http.server 8000</code><br>then open <code>localhost:8000/deepdive/</code>'; }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

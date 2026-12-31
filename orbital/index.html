@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Orbital</title>
+<meta name="description" content="Swing a small ship from planet to planet on nothing but gravity and nerve.">
+<meta name="theme-color" content="#07080c">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="A small ship among planets"></canvas>
+<div id="marks" aria-hidden="true"></div><div id="floats" aria-hidden="true"></div>
+
+<section id="hud" aria-label="Instruments">
+  <div class="left"><p id="where"></p><div id="crystals" aria-label="Crystals"></div><p id="goal"></p><p id="ships"></p></div>
+  <div class="right"><b id="score">0</b><span id="chain"></span></div>
+  <div class="dash"><div class="speed"><b id="speed">0</b><span>km/s</span></div><div class="bars"><div id="fuel"><span>Fuel</span><i></i></div><div id="shield"><span>Shield</span><i></i></div></div></div>
+  <p class="hint"><kbd>A</kbd><kbd>D</kbd> turn <kbd>W</kbd> engine <kbd>S</kbd> brake <kbd>Space</kbd> boost <kbd>M</kbd> map</p>
+</section>
+<div id="touch"><div id="stick" aria-hidden="true"><i></i></div><button data-hold="thrust" class="big">Engine</button><button data-hold="boost">Boost</button><button data-hold="brake">Brake</button><button data-press="map" id="tMap" aria-pressed="false">Map</button><button data-press="pause" aria-label="Pause">II</button></div>
+<div id="headline" role="status"><h2 id="hName"></h2><p id="hLine"></p><p id="jumpText"></p></div>
+<div id="praise" role="status"><b id="pName"></b><span id="pScore"></span></div>
+<div id="toast" role="status"></div>
+<section id="school" aria-label="Flight school"><div id="lDots" role="img"></div><h3 id="lName"></h3><p id="lText" role="status"></p><p id="lKeys"></p><p id="lWait"><span class="donly">Press W when you are ready</span><span class="tonly">Touch Engine when you are ready</span></p><p id="lHint" role="status"></p><button data-act="skip">Skip the lessons</button></section>
+
+<section id="title">
+  <h1>Orbital</h1>
+  <p>Your engine is small. The planets are not. Fall past them, steal their speed, and be gone.</p>
+  <div class="row"><button data-act="launch">Launch</button><button data-act="school">Learn to fly</button></div>
+  <p class="how"><span class="donly"><kbd>A</kbd><kbd>D</kbd> turn, <kbd>W</kbd> engine, <kbd>S</kbd> brake, <kbd>Space</kbd> boost. The dotted line is where you will go if you do nothing.</span><span class="tonly">Left thumb points the ship. Right thumb runs the engine. The dotted line is where you will go if you do nothing.</span></p>
+  <p id="best"></p>
+  <a href="../index.html">Back to the arcade</a>
+</section>
+<section id="pause" class="sheet">
+  <h2>Drifting</h2>
+  <dl>
+    <dt>Slingshot</dt><dd>Pass inside a planet's dashed ring and swing out again. The closer you pass, the more speed, fuel and points you get</dd>
+    <dt>Crystals</dt><dd>Collect enough to open the gate. Each one refills some fuel</dd>
+    <dt>Chain</dt><dd>Slingshots and crystals within 16 seconds of each other multiply your score, up to 8 times</dd>
+    <dt>Fuel</dt><dd>Refills slowly while the engine is off</dd>
+    <dt>Boost</dt><dd>Fast and thirsty. Breaks small rocks</dd>
+    <dt>Flares</dt><dd>Put a planet between you and the sun before the wave arrives</dd>
+    <dt class="donly">Keys</dt><dd class="donly">A D turn, W engine, S brake, Space boost, M map, G gravity grid, N sound. Holding the mouse button flies towards the pointer</dd>
+  </dl>
+  <div class="row"><button data-act="pause">Fly on</button><button data-act="mute" id="mute">Sound on</button><button data-act="title">End the flight</button></div>
+</section>
+<section id="lost" class="sheet"><h2 id="lostTitle"></h2><p id="lostText"></p><p class="sum"><b id="lostScore"></b> points</p><div class="row"><button data-act="retry" id="retry"></button><button data-act="title">Back to the title</button><a href="../index.html">Back to the arcade</a></div></section>
+
+<section id="load"><h1>Orbital</h1><div id="bar"></div><p id="loadText">Loading</p></section>
+<script>
+  if (location.protocol === 'file:') { document.getElementById('bar').hidden = true; document.getElementById('loadText').innerHTML = 'This game is made of several files, so it needs a local server.<br>In the browser-games folder run <code>python3 -m http.server 8000</code><br>then open <code>localhost:8000/orbital/</code>'; }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+// Keyboard, mouse, gamepad and thumbs, merged into three wishes: forward, turn, lift.
+const PRESS = { KeyE: 'dash', KeyF: 'pulse', KeyR: 'sonar', KeyQ: 'sonar', KeyM: 'mute', KeyP: 'pause', Escape: 'pause', Enter: 'go', KeyH: 'hud', Digit1: 'one', Digit2: 'two', Digit3: 'three' };
+export function createInput(el, on) {
+  const keys = new Set(), touch = { x: 0, y: 0, id: null, sx: 0, sy: 0 }, held = {}, stick = document.getElementById('stick'), knob = stick.firstElementChild; let mouse = null, was = [];
+  const has = (...k) => k.some(x => keys.has(x)), clamp = x => Math.max(-1, Math.min(1, x));
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (PRESS[e.code] && !(e.code === 'Enter' && document.activeElement?.tagName === 'BUTTON')) on(PRESS[e.code]); if (e.code === 'Space' && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); });
+  addEventListener('keyup', e => keys.delete(e.code)); const release = () => { keys.clear(); mouse = null; touch.id = null; touch.x = touch.y = 0; stick.classList.remove('on'); knob.style.transform = ''; for (const k in held) held[k] = false; }; addEventListener('blur', release);
+  const aim = e => { const s = Math.min(innerWidth, innerHeight) * .42; mouse = [clamp((e.clientX - innerWidth / 2) / s), clamp((e.clientY - innerHeight / 2) / s)]; };
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { if (touch.id !== null || e.clientX > innerWidth * .55) return; touch.id = e.pointerId; touch.sx = e.clientX; touch.sy = e.clientY; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on'); } else aim(e); try { el.setPointerCapture(e.pointerId); } catch { /* already gone */ } });
+  el.addEventListener('pointermove', e => { if (e.pointerId === touch.id) { let x = (e.clientX - touch.sx) / 52, y = (e.clientY - touch.sy) / 52; const l = Math.max(1, Math.hypot(x, y)); touch.x = x / l; touch.y = y / l; knob.style.transform = `translate(${touch.x * 44}px,${touch.y * 44}px)`; } else if (mouse) aim(e); });
+  for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { if (e.pointerId === touch.id) { touch.id = null; touch.x = touch.y = 0; stick.classList.remove('on'); stick.style.left = stick.style.top = knob.style.transform = ''; } else mouse = null; });
+  document.querySelectorAll('#touch button').forEach(b => { const down = e => { e.preventDefault(); b.classList.add('down'); if (b.dataset.hold) held[b.dataset.hold] = true; else on(b.dataset.press); }, up = () => { b.classList.remove('down'); if (b.dataset.hold) held[b.dataset.hold] = false; }; b.addEventListener('pointerdown', down); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, up); });
+  return { release, read() {
+    let fwd = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), turn = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft'), lift = (has('Space') || held.up ? 1 : 0) - (has('ShiftLeft', 'ShiftRight', 'KeyC') || held.down ? 1 : 0);
+    const soft = (v, d) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d); if (mouse) { fwd = fwd || 1; turn = clamp(turn + soft(mouse[0], .08)); lift = clamp(lift - soft(mouse[1], .08)); } if (touch.id !== null) { turn = clamp(turn + soft(touch.x, .14)); fwd = clamp(fwd - soft(touch.y, .14)); }
+    const p = navigator.getGamepads?.().find(Boolean); if (p) { turn = clamp(turn + soft(p.axes[0], .15)); fwd = clamp(fwd - soft(p.axes[1], .15) + (p.buttons[7]?.value || 0)); lift = clamp(lift - soft(p.axes[3] || 0, .15)); [[0, 'dash'], [2, 'pulse'], [3, 'sonar'], [9, 'pause']].forEach(([i, a]) => { const v = p.buttons[i]?.pressed; if (v && !was[i]) on(a); was[i] = v; }); }
+    return { fwd, turn, lift };
+  } };
+}

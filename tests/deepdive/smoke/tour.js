@@ -1,0 +1,4 @@
+// Pictures along the way through one region, without words over them. --only=<region>
+export default async ({ page, opt }) => { await page.until(() => window.__dd?.mode === 'title', 'the title screen', 60000); const z = +(opt.only ?? 0);
+  await page.eval(z => { const d = __dd; d.hold = true; d.act.go(); d.go(z); d.run.safeT = 1e9; document.querySelectorAll('#headline,#title').forEach(e => { e.style.display = 'none'; }); document.body.classList.add('learned'); }, z);
+  for (const t of [.08, .24, .42, .60, .80, .93]) { await page.eval((z, t) => { const d = __dd, Z = q => -(z + q) * 620, c = d.centre, h = d.floor(c(Z(t)), Z(t)), dx = c(Z(t + .05)) - c(Z(t)); d.at(c(Z(t)), h + 13, Z(t), Math.atan2(-dx, 31)); d.step(30); }, z, t); await page.sleep(150); await page.shot(`${z}-${Math.round(t * 100)}`); } };

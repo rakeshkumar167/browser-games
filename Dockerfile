@@ -7,3 +7,5 @@ COPY bite-club /usr/share/nginx/html/bite-club
 COPY cloudbreaker /usr/share/nginx/html/cloudbreaker
 COPY breakwater /usr/share/nginx/html/breakwater
 COPY emberwing /usr/share/nginx/html/emberwing
+COPY deepdive /usr/share/nginx/html/deepdive
+COPY orbital /usr/share/nginx/html/orbital

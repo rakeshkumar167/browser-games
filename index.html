@@ -18,16 +18,16 @@
   main{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:clamp(14px,3.5vh,34px);padding:16px}
   .coin{font-size:clamp(8px,1.4vw,11px);color:var(--cyan);letter-spacing:2px;text-shadow:0 0 8px var(--cyan)}
-  h1{margin:0;text-align:center;font-weight:400;line-height:1.25;font-size:clamp(26px,6.4vw,64px);
+  h1{margin:0;text-align:center;font-weight:400;line-height:1.25;font-size:clamp(26px,3.9vw,56px);
     color:var(--gold);letter-spacing:3px;
     text-shadow:4px 4px 0 var(--pink),8px 8px 0 #5a1366,0 0 30px rgba(255,62,165,.6);
     animation:bob 3s ease-in-out infinite}
   h1 small{display:block;font-size:.34em;color:var(--cyan);letter-spacing:6px;margin-top:10px;
     text-shadow:2px 2px 0 #0a3a66}
   @keyframes bob{50%{transform:translateY(-6px)}}
-  .cards{display:flex;gap:clamp(16px,3vw,40px);flex-wrap:wrap;justify-content:center;width:100%;max-width:1480px}
-  .card{--c:var(--gold);text-decoration:none;flex:1 1 230px;max-width:400px;cursor:pointer;background:rgba(10,5,35,.82);
-    border:4px solid #3b2a6e;padding:14px;position:relative;text-align:center;
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(16px,2.2vw,30px);width:100%;max-width:min(1400px,calc((100vh - 480px)*1.9))}
+  .card{--c:var(--gold);text-decoration:none;min-width:0;cursor:pointer;background:rgba(10,5,35,.82);
+    border:4px solid #3b2a6e;padding:12px;position:relative;text-align:center;
     box-shadow:6px 6px 0 #000;transition:transform .12s,border-color .12s,box-shadow .12s}
   .card.sel{border-color:var(--c);transform:translate(-3px,-5px) scale(1.02);
     box-shadow:9px 11px 0 #000,0 0 28px color-mix(in srgb,var(--c) 60%,transparent)}
@@ -50,10 +50,11 @@
   #pad button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #000}
   #pad .go{background:var(--pink)}
   @media (pointer:coarse){#pad{display:flex}.help,.start,.card .keys{display:none}}
-  @media (max-height:700px){.card p{display:none}.card .keys{display:none}}
-  @media (min-width:701px) and (max-width:1100px){.cards{gap:18px;flex-wrap:nowrap}.card{flex-basis:0;min-width:0}.card.sel::before{display:none}.card .keys{display:none}}
-  @media (max-width:700px){.card.sel::before{display:none}.cards{gap:18px;flex-direction:column}
-    .card{flex:none;max-width:none;display:grid;grid-template-columns:42% 1fr;align-items:center;gap:0 12px;padding:10px;text-align:left}.card canvas{grid-row:span 2}.card h2{margin:0 0 8px;font-size:13px}.card p{margin:0;font-size:8px}.card .keys{display:none}}
+  @media (min-width:701px){h1 br{display:none}}
+  @media (max-height:960px) and (min-width:701px){main{gap:14px}.cards{max-width:calc((100vh - 270px)*1.95)}.card p,.card .keys{display:none}.card h2{margin:12px 0 2px;font-size:14px}}
+  @media (max-height:480px) and (min-width:701px){main{gap:12px}.cards{grid-template-columns:repeat(6,1fr);gap:10px;max-width:none}.card{padding:6px}.card h2{font-size:8px}.card.sel::before,.badge{display:none}}
+  @media (max-width:700px){.card.sel::before{display:none}.cards{gap:10px;grid-template-columns:1fr;max-width:none}main{gap:12px;padding:12px}.badge{display:none}
+    .card{display:grid;grid-template-columns:29% 1fr;align-items:center;gap:0 12px;padding:6px;text-align:left}.card canvas{grid-row:span 2}.card h2{margin:0 0 5px;font-size:12px;align-self:end}.card p{margin:0;font-size:7px;line-height:1.7;align-self:start}.card .keys{display:none}}
   #fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:10;transition:opacity .35s}
   #mute{position:fixed;right:14px;top:12px;z-index:11;font-family:inherit;font-size:9px;color:var(--cyan);
     background:none;border:0;cursor:pointer;text-shadow:0 0 8px var(--cyan)}
@@ -66,7 +67,7 @@
 
 <main>
   <div class="coin">★ 1 PLAYER · INSERT COIN ★</div>
-  <h1>BROWSER<br>ARCADE<small>SELECT YOUR GAME</small></h1>
+  <h1>BROWSER<br> ARCADE<small>SELECT YOUR GAME</small></h1>
 
   <div class="cards">
     <a class="card sel" id="c0" href="cloudbreaker/index.html" style="--c:#4de1ff" data-i="0">
@@ -90,7 +91,21 @@
       <p>Be the dragon.<br>Fly a land without end.</p>
       <div class="keys"><b>WASD</b> STEER &nbsp; <b>SPACE</b> BEAT &nbsp; <b>F</b> FIRE</div>
     </a>
-    <a class="card" id="c3" href="bite-club/index.html" style="--c:#ff6b3d" data-i="3">
+    <a class="card" id="c3" href="deepdive/index.html" style="--c:#ffc928" data-i="3">
+      <span class="badge">EXPLORER</span>
+      <canvas width="160" height="90" id="art4"></canvas>
+      <h2>DEEP DIVE</h2>
+      <p>One small sub, one deep sea.<br>Take the gold. Mind your air.</p>
+      <div class="keys"><b>WASD</b> DRIVE &nbsp; <b>SPACE</b> RISE &nbsp; <b>F</b> PULSE</div>
+    </a>
+    <a class="card" id="c4" href="orbital/index.html" style="--c:#b58cff" data-i="4">
+      <span class="badge">GRAVITY</span>
+      <canvas width="160" height="90" id="art5"></canvas>
+      <h2>ORBITAL</h2>
+      <p>Fall past a planet.<br>Leave faster than you came.</p>
+      <div class="keys"><b>A</b><b>D</b> TURN &nbsp; <b>W</b> ENGINE &nbsp; <b>SPACE</b> BOOST</div>
+    </a>
+    <a class="card" id="c5" href="bite-club/index.html" style="--c:#ff6b3d" data-i="5">
       <span class="badge">PLATFORMER</span>
       <canvas width="160" height="90" id="art0"></canvas>
       <h2>BITE CLUB</h2>
@@ -100,7 +115,7 @@
   </div>
 
   <div class="start">PRESS ENTER TO START</div>
-  <div class="help"><b>← →</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> / <b>SPACE</b> PLAY &nbsp;·&nbsp; <b>1</b> <b>2</b> <b>3</b> <b>4</b> QUICK PICK</div>
+  <div class="help"><b>ARROWS</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> / <b>SPACE</b> PLAY &nbsp;·&nbsp; <b>1</b> TO <b>6</b> QUICK PICK</div>
   <div id="pad"><button data-k="l">◀</button><button class="go" data-k="go">START</button><button data-k="r">▶</button></div>
 </main>
 
@@ -147,7 +162,9 @@ const a0 = document.getElementById('art0').getContext('2d');
 const a1 = document.getElementById('art1').getContext('2d');
 const a2 = document.getElementById('art2').getContext('2d');
 const a3 = document.getElementById('art3').getContext('2d');
-a0.imageSmoothingEnabled = a1.imageSmoothingEnabled = a2.imageSmoothingEnabled = a3.imageSmoothingEnabled = false;
+const a4 = document.getElementById('art4').getContext('2d');
+const a5 = document.getElementById('art5').getContext('2d');
+a4.imageSmoothingEnabled = a5.imageSmoothingEnabled = a0.imageSmoothingEnabled = a1.imageSmoothingEnabled = a2.imageSmoothingEnabled = a3.imageSmoothingEnabled = false;
 const stars1 = Array.from({length:30}, () => ({x:rnd(0,160), y:rnd(0,90), v:rnd(.3,1.4)}));
 const clouds = Array.from({length:6}, () => ({x:rnd(0,160), y:rnd(5,75), w:rnd(18,36), v:rnd(.2,.5)}));
 let bullets = [];
@@ -235,6 +252,41 @@ function art3(t, dt){
   embers = embers.filter(e => { e.x += e.vx*dt; e.y += e.vy*dt; e.l -= dt*.0016; return e.l > 0; }); embers.forEach(e => { a3.fillStyle = e.l>.6?'#fff2a0':e.l>.3?'#ffa030':'#d83a20'; const q = 2+(1-e.l)*5|0; a3.fillRect(e.x|0, e.y|0, q, q); });
 }
 
+// submarine: lamp ahead, a whale far behind, jellyfish that pulse
+const SUB = [
+  '.......kk.......',
+  '.......k........',
+  '.....yyyyy......',
+  '....yyyyyyy.....',
+  'k..yyyyyybbby...',
+  'kkyyyyyybbwbby..',
+  'kkoooooobbbbbo..',
+  'k..oooooobbboo..',
+  '....ooooooooo...',
+  '.....kk..kk.....'], SUBP = {k:'#233544', y:'#ffc928', o:'#d8921a', b:'#8ff0ff', w:'#ffffff'};
+let bubbles = [];
+function art4(t, dt){
+  const g = a4.createLinearGradient(0,0,0,90); g.addColorStop(0,'#1a8fa8'); g.addColorStop(.5,'#0a4a70'); g.addColorStop(1,'#04122e'); a4.fillStyle = g; a4.fillRect(0,0,160,90);
+  a4.fillStyle = 'rgba(190,255,240,.10)'; for (let i=0;i<4;i++) { const x = 14+i*40+Math.sin(t/1500+i)*7|0; for (let y=0;y<64;y+=2) a4.fillRect(x-y*.35|0, y, 9+y*.12|0, 2); }
+  const wx = 190-(t*.012)%270; a4.fillStyle = '#0b3a5c'; for (let i=0;i<54;i+=2) { const h = Math.sin(Math.min(1,i/40)*Math.PI*.95+.1)*9+1; a4.fillRect(wx+i|0, 20-h*.6|0, 2, h*1.5|0); } const fl = Math.sin(t/500)*4|0; a4.fillRect(wx+52|0, 18+fl, 9, 3); a4.fillRect(wx+58|0, 15+fl, 4, 9);
+  a4.fillStyle = '#06203c'; for (let x=0;x<160;x+=2) a4.fillRect(x, 78-Math.abs(Math.sin((x+t*.02)*.06)+.5*Math.sin((x+t*.02)*.17))*9|0, 2, 90);
+  for (let i=0;i<3;i++) { const x = ((150+i*62-t*.016)%190+190)%190-15|0, y = 56-i*17+Math.sin(t/700+i*2)*5|0, q = Math.sin(t/260+i)>0?1:0; a4.fillStyle = ['#ff7ad9','#7affe0','#b89aff'][i]; a4.fillRect(x-q, y, 7+q*2, 3); a4.fillRect(x+1, y-2, 5, 2); for (let k=0;k<3;k++) a4.fillRect(x+1+k*2, y+4+(k+q)%2, 1, 5); }
+  const y = 36+Math.sin(t/650)*4|0; a4.fillStyle = 'rgba(255,244,190,.16)'; for (let i=0;i<70;i+=2) a4.fillRect(66+i, y+11-i*.24|0, 2, 4+i*.55|0); px(a4, SUB, SUBP, 34, y, 2);
+  a4.fillStyle = '#ffd84a'; const cx = 170-(t*.03)%200|0; a4.fillRect(cx, 72, 6, 5); a4.fillStyle = '#fff'; if (t%600<200) a4.fillRect(cx+4, 70, 2, 2);
+  if (Math.random() < dt*.012) bubbles.push({x:33, y:y+12}); bubbles = bubbles.filter(b => { b.x -= dt*.02; b.y -= dt*.025; return b.y > 0; }); a4.fillStyle = '#c8f6ff'; bubbles.forEach(b => a4.fillRect(b.x|0, b.y|0, 2, 2));
+}
+// slingshot: a small ship falls round a ringed planet
+const sky5 = Array.from({length:46}, () => [rnd(0,160)|0, rnd(0,90)|0, rnd(0,6)]);
+function art5(t){
+  a5.fillStyle = '#0a0618'; a5.fillRect(0,0,160,90); for (let i=0;i<26;i++) { a5.fillStyle = i%2 ? 'rgba(150,50,170,.16)' : 'rgba(50,90,200,.14)'; a5.fillRect(i*8-24, 58-i*2.2+Math.sin(i*1.7)*13|0, 38, 11); }
+  sky5.forEach(s => { a5.fillStyle = Math.sin(t/500+s[2])>-.4 ? '#fff' : '#6a5a9a'; a5.fillRect(s[0], s[1], 1, 1); });
+  const X = 84, Y = 46, u = (t/3600)%1, at = v => { const a = (v-.5)*5.2, r = 30+Math.abs(v-.5)**3*620; return [X-Math.cos(a)*r*1.25, Y+Math.sin(a)*r*.62]; };
+  const ring = front => { a5.fillStyle = '#e8cfa0'; for (let i=0;i<150;i++) { const a = i/150*Math.PI+(front?0:Math.PI); a5.fillRect(X+Math.cos(a)*38-Math.sin(a)*3|0, Y+Math.sin(a)*8+Math.cos(a)*-5|0, 2, 1); a5.fillRect(X+Math.cos(a)*33|0, Y+Math.sin(a)*6+Math.cos(a)*-4|0, 2, 1); } };
+  ring(false); for (let y=-21;y<21;y++) { const w = Math.sqrt(441-y*y)|0, c = ['#c8743a','#e8a85a','#d88a48','#f0c888'][((y+21)/5+Math.sin(y)*.4|0)%4]; a5.fillStyle = c; a5.fillRect(X-w, Y+y, w*2, 1); a5.fillStyle = 'rgba(20,6,40,.62)'; const k = Math.max(0, w-9+(y*y/60)|0); a5.fillRect(X+w-k, Y+y, k, 1); } ring(true);
+  for (let i=1;i<26;i++) { const v = u-i*.008; if (v < 0) break; const p = at(v); a5.fillStyle = i<8 ? '#ffd27a' : i<16 ? '#ff7a2a' : '#8a3a6a'; a5.fillRect(p[0]|0, p[1]|0, 2, 2); } const p = at(u); a5.fillStyle = '#fff'; a5.fillRect((p[0]|0)-1, (p[1]|0)-1, 4, 4); a5.fillStyle = '#ff5a1f'; a5.fillRect((p[0]|0)-1, (p[1]|0)+1, 4, 1);
+  a5.fillStyle = '#46f0d8'; const q = Math.sin(t/300)>0?1:0; [[30,22],[136,70]].forEach(([x,y]) => { a5.fillRect(x, y-3-q, 2, 8+q*2); a5.fillRect(x-2, y-1, 6, 4); });
+}
+
 // ---------- animated background: synthwave grid + stars ----------
 const bg = document.getElementById('bg'), b = bg.getContext('2d');
 let W, H, stars = [];
@@ -275,7 +327,7 @@ function drawBg(t){
 let last = performance.now();
 function frame(t){
   const dt = Math.min(50, t-last); last = t;
-  drawBg(t); art0(t); art1(t, dt); art2(t, dt); art3(t, dt);
+  drawBg(t); art0(t); art1(t, dt); art2(t, dt); art3(t, dt); art4(t, dt); art5(t);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -317,13 +369,13 @@ function launch(){
   setTimeout(()=>{ location.href = cards[sel].getAttribute('href'); }, 520);
 }
 addEventListener('keydown', e => {
-  if (['ArrowLeft','KeyA','ArrowUp','KeyW'].includes(e.code)) { e.preventDefault(); select(sel-1); }
-  else if (['ArrowRight','KeyD','ArrowDown','KeyS','Tab'].includes(e.code)) { e.preventDefault(); select(sel+1); }
+  const across = cards.filter(c => Math.abs(c.offsetTop - cards[0].offsetTop) < 20).length, row = across === cards.length ? 1 : across;
+  if (['ArrowLeft','KeyA'].includes(e.code)) { e.preventDefault(); select(sel-1); }
+  else if (['ArrowUp','KeyW'].includes(e.code)) { e.preventDefault(); select(sel-row); }
+  else if (['ArrowDown','KeyS'].includes(e.code)) { e.preventDefault(); select(sel+row); }
+  else if (['ArrowRight','KeyD','Tab'].includes(e.code)) { e.preventDefault(); select(sel+1); }
   else if (e.code==='Enter' || e.code==='Space') { e.preventDefault(); launch(); }
-  else if (e.code==='Digit1') { select(0); }
-  else if (e.code==='Digit2') { select(1); }
-  else if (e.code==='Digit3') { select(2); }
-  else if (e.code==='Digit4') { select(3); }
+  else if (/^Digit[1-6]$/.test(e.code)) { select(+e.code[5]-1); }
 });
 cards.forEach((c,i) => {
   c.addEventListener('mouseenter', () => select(i));
