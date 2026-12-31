@@ -58,6 +58,7 @@ export function windAt(s, ground) {
 // on flies a full circle. Letting go upside down rolls the dragon upright, now heading the other way.
 export const TRICK = { dodge: .16, about: .22, top: 96, bank: 1.15 };      // breath each trick costs, boost speed in m/s, steepest bank
 const STEEP = .8, LOOP = 2.2;
+const SKIM = .5;       // over open water the player may come down to this height, low enough to touch it and throw up spray
 const plane = yaw => [[Math.sin(yaw), 0, -Math.cos(yaw)], [Math.cos(yaw), 0, Math.sin(yaw)]];
 /** A quick barrel roll to one side (-1 left, 1 right). False if out of breath or busy. */
 export function dodge(s, side) { if (s.dash || s.about || s.stamina < TRICK.dodge) return false; s.stamina -= TRICK.dodge; s.dash = { side, t: 0 }; return true; }
@@ -105,7 +106,7 @@ export function step(s, input, ground, dt) {
   // Instinct: see the ground coming and lift over it. Costs some freedom, prevents faceplants.
   const flat = Math.hypot(s.vel[0], s.vel[2]) || 1; let need = -9;
   for (const t of [.6, 1.2, 2, 3]) {
-    const gx = s.pos[0] + s.vel[0] * t, gz = s.pos[2] + s.vel[2] * t, h = Math.max(ground(gx, gz), 0) + 5 + t * 3;
+    const gx = s.pos[0] + s.vel[0] * t, gz = s.pos[2] + s.vel[2] * t, g = ground(gx, gz), h = input.hold && g < 0 ? SKIM : Math.max(g, 0) + 5 + t * 3;
     need = Math.max(need, Math.atan2(h - s.pos[1], flat * t));
   }
   const mine = !!input.hold, boost = mine && input.sprint && s.stamina > .02;
@@ -180,10 +181,11 @@ export function step(s, input, ground, dt) {
   }
   // Touching the ground: a stiff cushion of air and leg, never a crash.
   s.touch = 0;
-  if (s.clearance < 4) {
+  const reach = mine && s.water ? 2.4 : 4;      // the cushion is thinner over water, so feet and belly can touch it
+  if (s.clearance < reach) {
     const e = 3, h = Math.max(ground(s.pos[0], s.pos[2]), 0);
     const N = unit([h - Math.max(ground(s.pos[0] + e, s.pos[2]), 0), e, h - Math.max(ground(s.pos[0], s.pos[2] + e), 0)]);
-    const deep = 4 - s.clearance, vn = dot(s.vel, N);
+    const deep = reach - s.clearance, vn = dot(s.vel, N);
     const push = Math.max(0, deep * 26 - vn * 7); for (let i = 0; i < 3; i++) acc[i] += N[i] * push;
     s.touch = clamp(deep / 2.2, 0, 1);
     if (s.clearance < .8) { s.pos[1] += (.8 - s.clearance); if (vn < 0) for (let i = 0; i < 3; i++) s.vel[i] -= N[i] * vn; }

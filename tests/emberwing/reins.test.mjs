@@ -34,3 +34,14 @@ test('wild flying over real mountains never goes through the ground', () => {
   fly(s, 240, t => { if (Math.floor(t * 120) % 100 === 0) { inp = { pitch: [1, -1, -1, 0][r() * 4 | 0], roll: [1, -1, 0][r() * 3 | 0], sprint: r() < .4, tuck: r() < .15 }; if (r() < .2) dodge(s, 1); if (r() < .1) about(s); } return inp; }, terrainHeight, s => { const c = s.pos[1] - Math.max(terrainHeight(s.pos[0], s.pos[2]), 0); low = Math.min(low, c); n++; if (c < 1.5) inside++; }); assert.ok(low > -1.5, `lowest ${low}`); assert.ok(inside / n < .03, `${inside / n}`); assert.ok(s.pos[1] < 3700);
 });
 test('handing over to the autopilot upside down rights the dragon', () => { const s = createFlight(0, 500, 0); fly(s, 4, () => ({ pitch: 1 })); for (let k = 0; k < 600; k++) step(s, { roll: 0, pitch: 0 }, sea, DT); assert.ok(upY(s) > .9); });
+test('holding down over water skims the surface, close enough to throw up spray, without going under', () => {
+  for (const keys of [{ pitch: -1 }, { pitch: -1, sprint: true }, { pitch: -1, tuck: true }, { pitch: -1, roll: 1 }]) {
+    let low = 1e9, high = 0; const s = fly(createFlight(0, 120, 0), 12, () => keys, () => -30, s => { low = Math.min(low, s.pos[1]); });
+    fly(s, 15, () => keys, () => -30, s => { low = Math.min(low, s.pos[1]); high = Math.max(high, s.pos[1]); });
+    assert.ok(high < 5, `${JSON.stringify(keys)} rises to ${high}`); assert.ok(low > .5, `${JSON.stringify(keys)} sinks to ${low}`);
+  }
+});
+test('skimming towards a steep shore, the dragon still lifts over the land', () => {
+  const shore = (x, z) => Math.min(300, Math.max(-30, (-1200 - z) * .5)); let low = 1e9;
+  fly(createFlight(0, 40, 0), 45, () => ({ pitch: -1 }), shore, s => { const h = shore(s.pos[0], s.pos[2]); if (h > 0) low = Math.min(low, s.pos[1] - h); }); assert.ok(low > 1.5, `${low} m over the land`);
+});
