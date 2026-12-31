@@ -1,9 +1,17 @@
+# How long the CDN in front and the browser may keep a file. Only good answers get this, never a 404.
+map $uri $keep {
+  default                          "public, max-age=300, s-maxage=300";  # pages and code: a new release shows within minutes
+  ~*\.(m4a|mp3|ogg|png|jpg|webp)$  "public, max-age=2592000";            # media: 30 days, so a changed file needs a new name
+}
 server {
   listen ${PORT};
   root /usr/share/nginx/html;
   index index.html;
   absolute_redirect off;  # behind the front door, "/game" must lead to "/game/" on the same address
   gzip on;
-  gzip_types text/css application/javascript text/html;
+  gzip_proxied any;       # requests arrive through the CDN, which nginx would otherwise not compress for
+  gzip_vary on;
+  gzip_types text/css application/javascript;
+  add_header Cache-Control $keep;
   location / { try_files $uri $uri/ =404; }
 }
