@@ -68,7 +68,7 @@ kbd{display:inline-block;background:#fff;border:2px solid #e2cba9;border-bottom-
   <div id="stage">
     <canvas id="game" aria-label="Bite Club game"></canvas>
     <div id="corner">
-      <button class="icon" id="muteBtn" title="Mute (M)">♪</button>
+      <button class="icon" id="muteBtn" title="Sound (M)">🔊</button>
       <button class="icon" id="pauseBtn" title="Pause (P)">II</button>
     </div>
   </div>
@@ -95,6 +95,8 @@ kbd{display:inline-block;background:#fff;border:2px solid #e2cba9;border-bottom-
       <span><kbd>Shift</kbd> sprint</span>
       <span><kbd>X</kbd>/<kbd>J</kbd> bite</span>
       <span><kbd>P</kbd> pause</span>
+      <span><kbd>M</kbd> sound</span>
+      <span><kbd>N</kbd> music</span>
     </div>
     <div class="best">Best score: <span id="bestScore">0</span></div>
   </div>
@@ -130,6 +132,7 @@ kbd{display:inline-block;background:#fff;border:2px solid #e2cba9;border-bottom-
   </div>
 </div>
 
+<script src="music.js"></script>
 <script>
 (() => {
 'use strict';
@@ -218,7 +221,7 @@ try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.unlocked)
 function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
 
 /* ---------- audio ---------- */
-let AC = null, muted = false;
+let AC = null, muted = Music.muted;
 function audio(){
   if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return null; } }
   if (AC.state === 'suspended') AC.resume();
@@ -268,6 +271,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.repeat) return;
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyN') Music.toggle();
   if (state === 'play'){
     if (JUMP_KEYS.includes(e.code)) jumpBuf = .14;
     if (BITE_KEYS.includes(e.code)) biteBuf = .14;
@@ -1436,8 +1440,15 @@ function resumeGame(){ if (state !== 'paused') return; state = 'play'; hideAll()
 $('resumeBtn').onclick = resumeGame;
 $('quitBtn').onclick = toMenu;
 $('pauseBtn').onclick = () => state === 'play' ? pauseGame() : state === 'paused' ? resumeGame() : null;
-function toggleMute(){ muted = !muted; $('muteBtn').textContent = muted ? '✕' : '♪'; }
+function showSound(){ $('muteBtn').textContent = muted ? '🔇' : '🔊'; }
+function toggleMute(){ muted = Music.toggleMute(); showSound(); }
 $('muteBtn').onclick = toggleMute;
+showSound();
+// the menu has its own tune; a level keeps its tune through pause and results, only quieter
+function score(){
+  if (!G) return Music.play('menu');
+  Music.play(G.L.theme, state === 'paused' ? .35 : state === 'result' ? .5 : G.endType ? .25 : 1);
+}
 
 function finishLevel(){
   const g = G; state = 'result';
@@ -1490,6 +1501,7 @@ function frame(now){
   last = now;
   if (state === 'play' && G) update(dt);
   render(dt);
+  score();
   requestAnimationFrame(frame);
 }
 buildMenu();
