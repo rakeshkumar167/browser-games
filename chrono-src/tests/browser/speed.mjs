@@ -1,0 +1,5 @@
+// Time to draw a frame in each room: run it alone, with --free so that the screen does not hold it back.
+export default async ({ page, opt }) => {
+  await page.start(); if (opt.quality) await page.eval(q => { const g = window.__chrono; g.save.settings.quality = q; g.ui.onSettings(); }, opt.quality);
+  for (const i of (opt.rooms || '0,1,2,3,4,5,6,7').split(',').map(Number)) { await page.eval((n, js) => { window.__chrono.play(n); if (js) new Function('g', js)(window.__chrono); }, i, opt.js || ''); await page.sleep(1500); const r = await page.eval(async () => { const g = window.__chrono; g.slow = -1e9; const t = []; let a = performance.now(); for (let k = 0; k < 150; k++) { await new Promise(q => requestAnimationFrame(q)); const b = performance.now(); t.push(b - a); a = b; } t.sort((x, y) => x - y); return [t[75], t[142], g.renderer.gl.info.render.calls, g.renderer.gl.info.render.triangles]; }); console.log(`room ${i + 1}: ${r[0].toFixed(1)} ms, slowest ${r[1].toFixed(1)} ms, ${r[2]} calls, ${Math.round(r[3] / 1000)}k triangles`); }
+};

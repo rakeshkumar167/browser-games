@@ -4,6 +4,11 @@
 tests
 docs
 .superpowers
+chrono
+chrono-src/node_modules
+chrono-src/shots
+chrono-src/docs
+chrono-src/tests
 fracture
 fracture-src/node_modules
 fracture-src/shots
